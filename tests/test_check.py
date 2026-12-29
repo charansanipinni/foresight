@@ -29,8 +29,8 @@ async def test_whole_drill_ends_with_everyone_safe(engine):
     staying = lambda: [h.name for h in d.homes if h.status is Status.STAYING]
     await until(lambda: len(staying()) == 3 and all(h.status in (Status.SAFE, Status.STAYING) for h in d.homes))
     assert not d.ended and staying() == ["Salim", "Ganga", "Prasad"]
-    assert await engine.answer(d, "animals", "షెడ్ ఉంది.", "There is a shed.") == 2  # one answer, two homes
-    assert await engine.answer(d, "theft", "పోలీసులు ఉంటారు.", "Police will patrol.") == 1
+    assert await engine.answer(d, "animals", "షెడ్ ఉంది.", "There is a shed.") == 1
+    assert await engine.answer(d, "theft", "పోలీసులు ఉంటారు.", "Police will patrol.") == 2  # one answer, two homes
     await until(lambda: d.ended)
     log = " | ".join(text for _, text, _ in d.log)
     assert "Asking Appa Rao, the first neighbour Nookaraju family named" in log and "water in the house" in log
@@ -463,6 +463,8 @@ async def test_a_plain_yes_means_safe_only_when_that_was_asked(tmp_path, monkeyp
     h = next(h for h in d.homes if h.lang == "te" and not h.low and h.line != "none")
     h.talk, h.status, h.asking = True, "asking", "self"
     await e.says(d, h, "ఆ.")
+    assert h.status == "asking"  # one small sound can be a breath: ask once more
+    await e.says(d, h, "ఆ.")
     assert h.status == "safe"
     h.status, h.asking = "help", "need"
     await e.says(d, h, "ఆ.")
@@ -653,3 +655,102 @@ def test_push_goes_only_to_browser_services():
     from app import push
     assert push.allowed("https://fcm.googleapis.com/fcm/send/abc") and push.allowed("https://web.push.apple.com/x")
     assert not any(push.allowed(u) for u in ("http://127.0.0.1:8000/", "https://evil.com/fcm.googleapis.com/", "https://fcm.googleapis.com.evil.com/", "https://evilpush.apple.com/x"))
+
+
+# ---------- Dec 29, from the second round of real calls
+
+@pytest.mark.parametrize("text, lacks", [
+    ("బియ్యం ఉన్నాయి కానీ నీళ్ళు లేవు", "water"), ("అన్నీ ఉన్నాయండి", "none"), ("Yes we have enough", "none"), ("no rice and no medicines", "food medicine"),
+    ("బియ్యం, నీళ్ళు, మందులు ఉన్నాయి", "none"), ("We have rice, but the drinking water is finished", "water"), ("we don't have rice and water", "food water"),
+    ("rice and water are there but medicines are not", "medicine"), ("రేషన్ అయిపోయింది", "food"), ("లేవు", "some"), ("ఏం ఇబ్బంది లేదు", "none"), ("no problem, all is there", "none"),
+    ("మందులు అయిపోయాయి", "medicine"), ("తాగే నీళ్ళు లేవు", "water"), ("what", ""), ("the weather", "")])
+def test_what_is_short_for_the_night(text, lacks):
+    assert ears.food_by_rules(text).lacks == lacks
+
+
+def test_water_in_the_house_is_not_a_question_of_drinking():
+    for text in ("ఇంట్లోకి నీళ్ళు వచ్చేశాయి", "water is coming into the house"):
+        assert ears.food_by_rules(text).need == "water"
+    assert ears.short_by_rules("బియ్యం అండి").lacks == "food" and ears.short_by_rules("everything").lacks == "food water medicine"
+
+
+async def test_a_safe_caller_is_asked_about_food_and_a_volunteer_goes(tmp_path, monkeypatch):
+    e, d = talk_engine(tmp_path, monkeypatch, [])
+    h = d.home(9)
+    h.talk = h.real = h.armed = True
+    h.status, h.asking = Status.ASKING, "self"
+    await e.says(d, h, "yes we are safe")
+    assert h.status is Status.SAFE and h.asking == "food" and "rice" in h.lines[-1].text
+    await e.says(d, h, "no")
+    assert h.asking == "short"
+    await e.says(d, h, "rice")
+    assert h.need == "supplies" and h.supplies == "Short of rice" and h.volunteer
+    v = d.volunteer(h.volunteer)
+    v.state = "there"
+    await e.done(d, v)
+    assert h.status is Status.SAFE and h.supplies.endswith("short of rice") and not h.asking
+
+
+async def test_enough_food_or_no_answer_never_undoes_safe(tmp_path, monkeypatch):
+    e, d = talk_engine(tmp_path, monkeypatch, [])
+    h = d.home(9)
+    h.talk = h.real = h.armed = True
+    h.status, h.asking = Status.ASKING, "self"
+    await e.says(d, h, "yes we are safe")
+    await e.says(d, h, "yes we have everything")
+    assert h.status is Status.SAFE and not h.asking and h.supplies == "Enough for tonight"
+    h.asking, h.supplies, h.unclear = "food", "", 0
+    await e.quiet(d, h)
+    await e.quiet(d, h)
+    assert h.status is Status.SAFE and not h.asking and not h.need and h.supplies.startswith("Not clear")
+
+
+async def test_what_is_not_arriving_and_rescue_is_help(tmp_path, monkeypatch):
+    e, d = talk_engine(tmp_path, monkeypatch, [{"status": "safe", "move": "yes", "ask": "other", "reply": "Sorry, I did not catch that."}, {"ask": "other", "reply": "I am glad."}])
+    h = d.home(4)
+    h.talk, h.status, h.asking = True, Status.MOVING, "reached"
+    await e.says(d, h, "What?")
+    assert h.status is Status.MOVING and not h.sheltered
+    await e.says(d, h, "Nothing. Yeah, I'm coming out, please send your rescue.")
+    assert h.status is Status.HELP and h.asking == "need"
+    assert not ears.cries("no need to send anybody, we are fine")
+
+
+async def test_thanks_sends_nobody_to_a_neighbour(tmp_path, monkeypatch):
+    e, d = talk_engine(tmp_path, monkeypatch, [{"near": "first", "ask": "other", "reply": "I will tell the officer."}, {"status": "safe", "near": "first"}])
+    h = d.home(9)
+    h.talk, h.status, h.asking, h.supplies = True, Status.SAFE, "", "Enough for tonight"
+    await e.says(d, h, "what about our neighbours")
+    await e.says(d, h, "sir thank you")
+    assert not any(x.need for x in d.homes)
+
+
+async def test_the_chosen_language_never_changes(monkeypatch):
+    from app import main, sarvam
+    asked = []
+
+    async def hear(wav, lang):
+        asked.append(lang)
+        return "I am safe, thank you very much"
+    monkeypatch.setattr(sarvam, "hear", hear)
+    h = Engine.create.__globals__["colony"]().home(1)
+    assert await main.listened(b"", h.lang, h) and asked == ["te"] and h.lang == "te"
+    assert ears.vet("Okay andi, stay inside. లోపలే ఉండండి.", "te") == ["లోపలే ఉండండి."]
+    assert ears.vet("లోపలే ఉండండి. Stay inside.", "en") == ["Stay inside."]
+
+
+async def test_area_colours_follow_fixed_rules(engine):
+    from app.world import areas
+    d = engine.create()
+    assert all(a["level"] == "" and not a["worst"] for a in areas(d))
+    d.began = 1
+    for h in d.homes:
+        h.status = Status.SAFE
+    assert {a["level"] for a in areas(d)} == {"green"} and not any(a["worst"] for a in areas(d))
+    d.home(8).status = Status.MOVING
+    d.home(5).status, d.home(5).need = Status.HELP, "breathing"
+    d.home(6).status, d.home(6).need = Status.HELP, "supplies"
+    found = {a["id"]: a for a in areas(d)}
+    assert found["east"]["level"] == "red" and found["east"]["worst"] and found["east"]["why"] == "1 of 4 homes in danger"
+    assert found["market"]["level"] == "orange" and found["west"]["level"] == "green" and sum(a["worst"] for a in found.values()) == 1
+    assert "East lane is worst hit" in (await desk.answer(d, "Which area is worst?"))[0]

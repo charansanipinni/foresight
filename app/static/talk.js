@@ -1,5 +1,6 @@
 // A real two-way call. The microphone stays open, so people can interrupt, as they would on a phone.
 import { toSmall, Voice } from "/common.js";
+import { clean, voice } from "/clean.js";
 
 const FRAME = 0.02;        // seconds per decision
 const PAUSE = 0.8;         // this much silence means they have finished. At half a second, people were cut off in the middle
@@ -31,15 +32,18 @@ export class Call {
     this.mouth.connect(c.destination);
     if (!navigator.mediaDevices) throw new Error("The microphone needs an https link. You can still answer with keys.");
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true, channelCount: 1 } });
     } catch (error) {
       throw new Error(error.name === "NotAllowedError" ? "The microphone is blocked. Allow it in the browser, or answer with keys." : "No microphone found. You can still answer with keys.");
     }
     await c.audioWorklet.addModule("/pcm.js");
     this.node = new AudioWorkletNode(c, "pcm");
     this.source = c.createMediaStreamSource(this.stream);
-    this.source.connect(this.ears);
-    this.source.connect(this.node);
+    const deep = c.createBiquadFilter();  // wind, traffic and handling noise sit below the voice
+    deep.type = "highpass"; deep.frequency.value = 110;
+    this.source.connect(deep);
+    deep.connect(this.ears);
+    deep.connect(this.node);
     this.reset();
     let part = [], size = 0;
     this.node.port.onmessage = ({ data }) => {
@@ -53,13 +57,19 @@ export class Call {
     };
   }
 
-  reset() { this.talking = false; this.kept = []; this.loud = 0; this.quiet = 0; this.voiced = 0; this.noise ??= .006; }
+  reset() { this.talking = false; this.kept = []; this.loud = 0; this.quiet = 0; this.voiced = 0; this.noise ??= .006; this.levels = []; }
 
   hear(frame, seconds) {
     const level = Math.sqrt(frame.reduce((s, x) => s + x * x, 0) / frame.length), agent = this.speaking;
     // While the agent speaks, only a clear, steady voice counts, so its own echo does not stop it.
     const loud = level > (agent ? Math.max(.04, this.noise * 6) : Math.max(.011, this.noise * 2.6));
     this.kept.push(frame);
+    this.levels.push(level);
+    if (this.levels.length > 150) this.levels.shift();
+    if (this.talking && this.levels.length === 150 && this.kept.length % 25 === 0) {
+      // Rain or a fan that started now: nobody talks three seconds without a gap, so the quietest moments are the noise.
+      this.noise = Math.max(this.noise, [...this.levels].sort((a, b) => a - b)[15]);
+    }
     if (!this.talking) {
       if (!loud && !agent) this.noise = this.noise * .97 + level * .03;
       this.loud = Math.max(0, this.loud + (loud ? seconds : -seconds / 2));
@@ -77,7 +87,8 @@ export class Call {
     if (this.quiet < PAUSE && long < 25) return;
     const chunks = this.kept, enough = this.voiced > .16, cut = this.cut;
     this.reset();
-    if (enough) this.pass(chunks, cut); else { if (cut) this.player.say(cut); this.changed(); }
+    const sound = enough && clean(chunks, this.context.sampleRate);
+    if (sound && voice(sound, this.context.sampleRate, .1) > .1) this.pass([sound], cut); else { if (cut) this.player.say(cut); this.changed(); }
   }
 
   async pass(chunks, cut) {

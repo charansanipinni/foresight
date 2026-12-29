@@ -6,7 +6,7 @@ import { api, button, join, live, notice, press, turnOn, voice, warn } from "/pe
 
 let view = null, bell = 0;
 const main = $("main");
-const HINT = { need: "1 breath 2 water 3 walk 4 other", neighbour: "1 safe  2 help  3 not seen", self: "1 safe      2 help", move: "1 yes      2 no", again_move: "1 yes      2 no", why: "1 cattle 2 theft 3 walk 4 ride 5 other", reached: "1 reached   2 help" };
+const HINT = { need: "1 breath 2 water 3 walk 4 other", neighbour: "1 safe  2 help  3 not seen", self: "1 safe      2 help", move: "1 yes      2 no", again_move: "1 yes      2 no", food: "1 yes      2 no", short: "1 rice 2 water 3 medicine", why: "1 cattle 2 theft 3 walk 4 ride 5 other", reached: "1 reached   2 help" };
 const pad = makeKeypad({
   onCall: async () => { if (!bell) return; quiet(); try { await api("answered"); } catch (error) { warn(error.message); } },
   onKey: (key) => { if (live.on && !bell && view?.status !== "waiting" && "12345".includes(key)) press(key); },

@@ -3,12 +3,13 @@
 python check_call.py            the calls. The caller's sentences are recorded once with ElevenLabs and kept in samples/.
 python check_call.py --lines 8  turns a few fixed lines back into text, to hear if the recordings say the right words.
 Uses its own database and port, so a running Foresight is not disturbed."""
+import array
 import asyncio
-
 import difflib
 import io
 import json
 import os
+import random
 import re
 import sys
 import time
@@ -25,17 +26,28 @@ from app import lines, sarvam, voice  # noqa: E402
 from app.config import settings  # noqa: E402
 
 BASE, SAMPLES = "127.0.0.1:8020", Path("samples")
-PAUSE = .5  # the phone waits this long after the last word before it sends
+PAUSE = .8  # the phone waits this long after the last word before it sends
 # (home, language, sentences). Homes 1 to 12 are in app/world.py.
 CALLS = [
-    ("low", "te", ["అందరం బాగానే ఉన్నాం", "షాపు వదిలి రాలేను", "ఎవరు మాట్లాడేది"]),
-    ("dry", "te", ["నేను సేఫ్ కానీ పక్కింటి వాళ్ళు సేఫ్ కాదు", "ప్రసాద్ వాళ్ళింట్లో గోడ కూలింది"]),
-    ("dry", "en", ["my wife is pregnant and the pains have started", "when will they come"]),
-    ("dry", "en", ["hello, who is speaking", "we are all fine here", "will the current go off tonight"]),
+    ("dry", "te", ["మేము అందరం సేఫ్ అండి", "బియ్యం ఉంది కానీ తాగే నీళ్ళు అయిపోయాయి", "ఎవరు మాట్లాడేది"]),
+    ("low", "te", ["అందరం బాగానే ఉన్నాం", "షాపు వదిలి రాలేను"]),
+    ("dry", "en", ["hello, who is speaking", "we are all fine here", "we have rice but the tablets are over"]),
+    ("dry", "en noisy", ["we are all fine here", "will the current go off tonight", "yes we have enough food"]),  # with the sound of a fan
 ]
 
 
-async def said(text: str, lang: str) -> bytes:
+def fan(pcm: bytes) -> bytes:
+    """The same words beside a loud fan: noise about 10 dB under the voice."""
+    x = array.array("h", pcm)
+    loud, low = (sum(v * v for v in x) / max(1, len(x))) ** .5, 0
+    out = array.array("h")
+    for v in x:
+        low = low * .7 + random.gauss(0, 1) * .3
+        out.append(max(-32768, min(32767, int(v + low * loud * .75))))
+    return out.tobytes()
+
+
+async def said(text: str, lang: str, noisy: bool = False) -> bytes:
     """The caller's sentence as a phone would send it."""
     SAMPLES.mkdir(exist_ok=True)
     kept = SAMPLES / (re.sub(r"\W+", "_", text)[:60] + ".pcm")
@@ -47,16 +59,17 @@ async def said(text: str, lang: str) -> bytes:
         kept.write_bytes(r.content)
     out = io.BytesIO()
     with wave.open(out, "wb") as w:
-        w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000), w.writeframes(kept.read_bytes() + b"\0" * int(32000 * PAUSE))
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000), w.writeframes((fan if noisy else bytes)(kept.read_bytes() + b"\0" * int(32000 * PAUSE)))
     return out.getvalue()
 
 
 async def call(web: httpx.AsyncClient, kind: str, lang: str, sentences: list[str], times: list[float]) -> None:
     from app import main
+    lang, noisy = lang.split()[0], "noisy" in lang
     key = (await web.post("/api/drills")).json()["key"]
     d = main.engine.drills[key]
     h = next(h for h in d.homes if h.low == (kind == "low") and h.lang == lang and h.line != "none" and h.second)
-    print(f"\nCall to {h.name}, {'near the sea' if h.low else 'inland'}, {lang}")
+    print(f"\nCall to {h.name}, {'near the sea' if h.low else 'inland'}, {lang}{', noisy room' if noisy else ''}")
     got: asyncio.Queue = asyncio.Queue()
     async with connect(f"ws://{BASE}/ws/home/{h.token}", max_size=None) as phone:
         async def listen():
@@ -89,7 +102,7 @@ async def call(web: httpx.AsyncClient, kind: str, lang: str, sentences: list[str
             print(f"  Foresight{f' after {times[-1]:.1f}s' if since is not None else ''}: {' '.join(words) or 'NOTHING'}")
         await turn(None)
         for text in sentences:
-            sound = await said(text, lang)
+            sound = await said(text, lang, noisy)
             while not got.empty():
                 got.get_nowait()
             began = time.monotonic()

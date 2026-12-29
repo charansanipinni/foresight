@@ -10,13 +10,22 @@ from app import ears, sarvam
 
 HOME = "Caller: {n}. First neighbour: {a}. Second neighbour: {b}. The caller is: {now}.\nThe talk so far:\nYou: {q}"
 NAMES = {"te": ("లక్ష్మి", "గంగ", "ప్రసాద్"), "en": ("Divya", "Salim", "Mary")}
-ASKED = {"te": {"self": "మీరు, ఇంట్లో వాళ్ళు అందరూ సేఫ్ ఆ?", "need": "ఏమైంది, చెప్పండి?", "move": "స్కూల్ షెల్టర్ కి వస్తారా?", "why": "ఏం ఆపుతోందో చెప్తారా?", "reached": "షెల్టర్ కి చేరారా?",
+ASKED = {"te": {"food": "ఈ రాత్రికి సరిపడా బియ్యం, తాగే నీళ్ళు, మందులు ఉన్నాయా?", "self": "మీరు, ఇంట్లో వాళ్ళు అందరూ సేఫ్ ఆ?", "need": "ఏమైంది, చెప్పండి?", "move": "స్కూల్ షెల్టర్ కి వస్తారా?", "why": "ఏం ఆపుతోందో చెప్తారా?", "reached": "షెల్టర్ కి చేరారా?",
                 "sure": "మీకు ఇప్పుడు సహాయం కావాలా?", "which": "ఎవరింట్లో? గంగ గారా, ప్రసాద్ గారా?", "": "ఏదైనా అయితే నాకు చెప్పండి."},
-         "en": {"self": "Are you and everyone at home safe?", "need": "Tell me, what happened?", "move": "Will you come to the school shelter?", "why": "Can you tell me what is stopping you?",
+         "en": {"food": "Do you have enough rice, drinking water and medicines for tonight?", "self": "Are you and everyone at home safe?", "need": "Tell me, what happened?", "move": "Will you come to the school shelter?", "why": "Can you tell me what is stopping you?",
                 "reached": "Have you reached the shelter?", "sure": "Do you need help right now?", "which": "Whose house is it, Salim or Mary?", "": "If anything changes, tell me."}}
 # language, question, what they said, what must be understood. "a|b" means either is right. "!x" means anything but x.
 CASES = [
-    ("te", "self", "ఆ.", {"status": "safe"}),
+    ("te", "food", "బియ్యం ఉంది కానీ తాగే నీళ్ళు అయిపోయాయి అండి", {"lacks": "water", "status": "unclear"}),
+    ("te", "food", "ఇంట్లో చిన్నపిల్లలు ఉన్నారు, రెండు రోజులకి సరిపడా తెచ్చుకున్నాం, ఏం ఇబ్బంది లేదు", {"lacks": "none", "status": "unclear"}),
+    ("te", "food", "వంట చేసుకోవడానికి గ్యాస్ కూడా లేదు, సరుకులు రేపు తెద్దాం అనుకున్నాం", {"lacks": "food|some", "status": "unclear"}),
+    ("te", "self", "Can you speak in English?", {"status": "unclear"}),
+    ("en", "food", "I bought groceries yesterday but my father's sugar tablets are over", {"lacks": "medicine", "status": "unclear"}),
+    ("en", "food", "why are you asking about rice", {"lacks": "", "status": "unclear"}),
+    ("en", "reached", "What?", {"move": "", "status": "unclear"}),
+    ("en", "reached", "Nothing. Yeah, I'm coming out, please send your rescue.", {"status": "help"}),
+    ("en", "self", "Yeah, uh yeah, I'm actually safe and at home.", {"status": "safe"}),
+    ("te", "self", "ఆ.", {"status": "unclear"}),
     ("te", "self", "యా, నేను సేఫ్ కానీ మా పక్కింటోళ్ళు సేఫ్ కాదు.", {"status": "safe", "near": "unsure|first"}),
     ("te", "self", "అందరం బాగానే ఉన్నాం అండి", {"status": "safe"}),
     ("te", "self", "మేము safe, ఏం problem లేదు", {"status": "safe"}),

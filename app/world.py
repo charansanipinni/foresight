@@ -36,6 +36,7 @@ NEEDS = {
     "route":     (75, "Left home, not at the shelter", {"car", "auto", "bike", "boat"}),
     "ride":      (55, "No way to reach the shelter", {"car", "auto", "boat"}),
     "medicine":  (50, "Needs medicine", {"bike", "car", "auto"}),
+    "supplies":  (48, "Food or water is short", {"bike", "car", "auto", "boat"}),
     "other":     (45, "Asked for help", {"car", "auto", "bike", "boat"}),
     "door":      (40, "No answer to 3 calls", {"car", "auto", "bike", "boat"}),
 }
@@ -76,7 +77,8 @@ class Home(BaseModel):
     status: Status = Status.WAITING
     need: str = ""
     note: str = ""
-    asking: str = ""         # self, sure, need, move, why, again_move, reached, or neighbour:<number>
+    asking: str = ""         # self, sure, need, move, why, again_move, reached, food, short, or neighbour:<number>
+    supplies: str = ""       # rice, drinking water and medicine for the night: enough, or what is short
     sheltered: bool = False  # somebody confirmed they reached the shelter
     reason: str = ""         # why they are staying
     words: str = ""          # in their own words
@@ -152,15 +154,15 @@ def colony() -> Drill:
         ("Mary", "en", H, 3, "", 0, 36, 38, 1, True, "", {"self": "Yes, we are all safe", "move": "Yes, we will go now", "reached": "We reached the shelter"}),
         ("Kondamma", "te", H, 2, "80, cannot get out of bed", 8, 69, 44, 9, False, "", {"self": "మా అమ్మ నడవలేదు, షెల్టర్ కి తీసుకెళ్ళాలి"}),
         ("Salim", "en", H, 4, "", 0, 40, 74, 2, True, "brother Imran, Vijayawada",
-         {"self": "Safe, no problem here", "move": "No, we have two buffaloes. Who will look after them?",
-          "again_move": "Okay, if there is a shed we will come", "reached": "We reached, buffaloes also"}),
+         {"self": "Safe, no problem here", "move": "No, if we leave the house, thieves will get in",
+          "again_move": "Okay, if the police are here we will come", "reached": "We reached the shelter"}),
         ("Yesu Babu", "te", K, 1, "Fisherman, lives alone", 2, 78, 66, 8, False, "", {}),
         ("Ganga", "te", H, 4, "", 0, 85, 55, 9, True, "", {
             "self": "మేము అందరం బాగానే ఉన్నాం", "neighbour": "లేదు, పొద్దున్నుంచి కనిపించలేదు", "move": "రాము, ఇల్లు వదిలేస్తే దొంగలు పడతారు",
             "again_move": "సరే, వస్తాం", "reached": "షెల్టర్ కి వచ్చేశాం"}),
-        ("Divya", "en", H, 2, "8 months pregnant", 8, 57, 33, 4, False, "", {"self": "I'm safe, my husband is here with me"}),
+        ("Divya", "en", H, 2, "8 months pregnant", 8, 57, 33, 4, False, "", {"self": "I'm safe, my husband is here with me", "food": "Yes, we have enough"}),
         ("Prasad", "te", K, 3, "", 0, 18, 63, 1, True, "", {"self": "1", "move": "2", "why": "1", "again_move": "1", "reached": "1"}),
-        ("Fatima", "en", H, 6, "", 0, 72, 27, 9, False, "", {"self": "We are safe"}),
+        ("Fatima", "en", H, 6, "", 0, 72, 27, 9, False, "", {"self": "We are safe", "food": "We have rice, but the drinking water is finished"}),
         ("Simhachalam", "te", K, 2, "", 0, 29, 81, 6, True, "", {"self": "1", "move": "1", "reached": "1"}),
     ]
     homes = [Home(number=i, name=n, lang=l, line=k, people=p, care=c, extra=e, x=x, y=y, neighbour=b, low=low, family=f, script=s)
@@ -187,3 +189,46 @@ SCRIPT = {
     "సరే, వస్తాం": "Okay, we will come",
     "షెల్టర్ కి వచ్చేశాం": "We have reached the shelter",
 }
+
+
+# The colony in four parts, for the officer's map. A home registered later belongs to the nearest part.
+AREAS = [("west", "West lane", (1, 10, 12)), ("school", "School road", (4, 9)), ("market", "Market street", (2, 3, 6)), ("east", "East lane", (5, 7, 8, 11))]
+
+
+def colour(d: Drill, h: Home) -> str:
+    """Red: in danger now, or nobody can reach them. Green: confirmed safe. Orange: everything in between."""
+    if h.volunteer and d.volunteer(h.volunteer).state == "there":
+        return "orange"  # somebody is with them
+    if h.status is Status.SILENT or h.need and h.urgency >= 60:
+        return "red"
+    return "green" if h.status is Status.SAFE and not h.need else "orange"
+
+
+def areas(d: Drill) -> list[dict]:
+    """Fixed rules on the live answers. An area is red when one home in it is red, and green only when every home is safe."""
+    known = {number: key for key, _, numbers in AREAS for number in numbers}
+    groups: dict[str, list[Home]] = {key: [] for key, _, _ in AREAS}
+    for h in d.homes:
+        near = known.get(h.number) or known[min(known, key=lambda n: (d.home(n).x - h.x) ** 2 + (d.home(n).y - h.y) ** 2)]
+        groups[near].append(h)
+    live = bool(d.began) and not d.solo and not d.calls_at
+    found, score = [], {}
+    for key, title, _ in AREAS:
+        homes = groups[key]
+        counts = {c: sum(colour(d, h) == c for h in homes) for c in ("red", "orange", "green")}
+        red = [h for h in homes if colour(d, h) == "red"]
+        lost = [h for h in red if h.status is Status.SILENT]
+        short = [h for h in homes if h.need in ("supplies", "medicine")]
+        level = "" if not live else "red" if red else "orange" if counts["orange"] else "green"
+        n = len(homes)
+        why = ("" if not live else ", ".join(filter(None, [
+            f"{len(red) - len(lost)} of {n} homes in danger" if len(red) > len(lost) else "",
+            f"{len(lost)} of {n} homes not reached" if lost else ""])) if red
+            else f"All {n} homes are safe" if level == "green"
+            else f"{len(short)} of {n} homes short of food, water or medicine" if short
+            else f"{counts['green']} of {n} homes confirmed safe so far")
+        score[key] = (len(red) > 0, sum(max(h.urgency, 70) for h in red) + sum(h.urgency for h in short), sum(h.people for h in red)) if level in ("red", "orange") else (False, 0, 0)
+        found.append({"id": key, "name": title, "homes": [h.number for h in homes], "level": level, "why": why, "worst": False, "counts": counts})
+    worst = max(found, key=lambda a: score[a["id"]])
+    worst["worst"] = score[worst["id"]][1] > 0
+    return found

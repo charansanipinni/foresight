@@ -24,7 +24,7 @@ VOICES = {
     "en": "simran_en_conversation",
 }
 
-KEYTERMS = ["Foresight", "పక్కింటి", "neighbour", "safe", "help", "shelter", "cyclone", "తుఫాను", "షెల్టర్", "సేఫ్", "ఊపిరి", "సహాయం", "inhaler"]
+# No keyterms here: with them, breath and noise came back as one of the hinted words ("next door"), Dec 29.
 
 
 def model_of(speaker: str) -> str:
@@ -65,21 +65,16 @@ async def _call(what: str, request):
 async def listen(wav: bytes, lang: str) -> str:
     response = await _call("speech to text", client().speech_to_text.transcribe(
         file=("speech.wav", wav, "audio/wav"), model="saaras:v4", mode="transcribe",
-        language_code=CODES[lang], input_audio_codec="wav", keyterms=KEYTERMS))
+        language_code=CODES[lang], input_audio_codec="wav"))
     return (response.transcript or "").strip()
 
 
-async def hear(wav: bytes, lang: str) -> tuple[str, str]:
-    """What was said, and in which language. People switch between Telugu and English in one call."""
-    async def once(code: str):
-        return await _call("speech to text", client().speech_to_text.transcribe(
-            file=("speech.wav", wav, "audio/wav"), model="saaras:v4", mode="codemix",
-            language_code=code, input_audio_codec="wav", keyterms=KEYTERMS))
-    response = await once("unknown")
-    found = (response.language_code or "")[:2]
-    if found not in ("te", "en"):  # a short word can sound like any language
-        response, found = await once(CODES[lang]), lang
-    return (response.transcript or "").strip(), found
+async def hear(wav: bytes, lang: str) -> str:
+    """What a caller said. The language is the one they chose, so a short word is never taken for another language."""
+    response = await _call("speech to text", client().speech_to_text.transcribe(
+        file=("speech.wav", wav, "audio/wav"), model="saaras:v4", mode="codemix",
+        language_code=CODES[lang], input_audio_codec="wav"))
+    return (response.transcript or "").strip()
 
 
 SLOW = 1.5  # most lines take under a second; a few take 4 to 6

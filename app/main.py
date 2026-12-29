@@ -452,10 +452,7 @@ async def listened(wav: bytes, lang: str, caller: Home | None = None) -> str:
     began = time.monotonic()
     try:
         if caller:
-            text, _ = await sarvam.hear(wav, lang)
-            words, telugu = len(text.split()), bool(re.search(ears.TELUGU, text))
-            if telugu and words > 1 or not telugu and words > 2:
-                caller.lang = "te" if telugu else "en"  # answer in the language they speak now
+            text = await sarvam.hear(wav, lang)
         else:
             text = await sarvam.listen(wav, lang)
     except sarvam.ProviderError as error:

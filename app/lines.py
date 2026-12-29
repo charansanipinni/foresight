@@ -5,7 +5,7 @@ NAMES = {"Lakshmi": "లక్ష్మి", "Appa Rao": "అప్పారా�
          "Simhachalam": "సింహాచలం", "Ravi": "రవి", "Sita": "సీత", "Kiran": "కిరణ్", "Ganesh": "గణేష్", "Anitha": "అనిత"}
 VEHICLES = {"car": ("కారు", "car"), "auto": ("ఆటో", "auto"), "bike": ("బైక్", "bike"), "boat": ("పడవ", "boat")}
 NEED_TE = {"labour": "పురిటి నొప్పులు", "breathing": "ఊపిరి ఇబ్బంది", "hurt": "దెబ్బ తగిలింది", "water": "ఇంట్లోకి నీళ్ళు వచ్చాయి",
-           "trapped": "ఇరుక్కుపోయారు", "silent": "ఫోన్ లో మాట్లాడట్లేదు", "walk": "షెల్టర్ కి నడవలేరు", "medicine": "మందులు కావాలి",
+           "trapped": "ఇరుక్కుపోయారు", "silent": "ఫోన్ లో మాట్లాడట్లేదు", "walk": "షెల్టర్ కి నడవలేరు", "medicine": "మందులు కావాలి", "supplies": "తిండి, తాగే నీళ్ళు తక్కువగా ఉన్నాయి",
            "other": "సహాయం కావాలి", "ride": "వెళ్ళడానికి బండి లేదు", "route": "షెల్టర్ కి ఇంకా చేరలేదు", "door": "ఫోన్ కి సమాధానం లేదు"}
 
 LINES = {
@@ -48,6 +48,10 @@ LINES = {
     "arrived": ("{who} వచ్చేశారు. ఇక మీరు ఒంటరిగా లేరు.", "{who} is at your door. You are not alone now."),
     "offer": ("ఇది డ్రిల్. {who} గారు, {home} గారి ఇంటికి వెళ్ళగలరా? {need}. సుమారు {minutes} నిమిషాలు. వెళ్తే ఒకటి, కుదరకపోతే రెండు.",
               "This is a drill. {who}, can you go to {home}'s house? {need}. About {minutes} minutes. Press 1 for yes, 2 for no."),
+    "food": ("చాలా మంచిది. ఈ రాత్రికి సరిపడా బియ్యం, తాగే నీళ్ళు, మందులు ఉన్నాయా? ఉంటే ఒకటి, లేకపోతే రెండు నొక్కండి.",
+             "That's good. Do you have enough rice, drinking water and medicines for tonight? Press 1 for yes, 2 for no."),
+    "short": ("ఏది తక్కువగా ఉంది? బియ్యం అయితే ఒకటి, నీళ్ళు అయితే రెండు, మందులు అయితే మూడు నొక్కండి.",
+              "What is short? Press 1 for rice, 2 for water, 3 for medicines."),
     "go": ("థాంక్స్. జాగ్రత్తగా వెళ్ళండి. చేరాక నొక్కండి.", "Thank you. Go carefully, and tap when you reach."),
 }
 
@@ -71,10 +75,13 @@ TALK = {
     "reached": ("షెల్టర్ కి చేరారా?", "Have you reached the shelter?"),
     "neighbour": ("ఇంకో చిన్న సహాయం. మీ పక్కింటి {other} గారి నుంచి సమాధానం లేదు. మీకు సేఫ్ అయితేనే చూడండి. వాళ్ళు సేఫ్ ఆ?",
                   "One small favour. I can't reach {other} next door. Only look if it is safe for you. Are they safe?"),
+    "food": ("చాలా మంచిది. ఈ రాత్రికి సరిపడా బియ్యం, తాగే నీళ్ళు, మందులు ఉన్నాయా?", "That's good. Do you have enough rice, drinking water and medicines for tonight?"),
+    "short": ("అర్థమైంది. ఏది తక్కువగా ఉంది, బియ్యమా, నీళ్ళా, మందులా?", "I understand. What is short: rice, water or medicines?"),
 }
 
 # After the AI has answered in its own words, only what must be said word for word.
 AFTER = {
+    "food": ("ఈ రాత్రికి సరిపడా బియ్యం, తాగే నీళ్ళు, మందులు ఉన్నాయా?", "Do you have enough rice, drinking water and medicines for tonight?"),
     "safe": ("లోపలే ఉండండి, కిటికీలకి దూరంగా. ఏదైనా అయితే నాకు చెప్పండి.", "Stay inside, away from windows. If anything changes, tell me."),
     "move": ("ఒక్క విషయం. ఈ రాత్రి మీ ఇంటి దాకా సముద్రం నీళ్ళు రావచ్చు. స్కూల్ షెల్టర్ కి వస్తారా?", "One thing. Sea water may reach your house tonight. Will you come to the school shelter?"),
     "help": ("దగ్గర్లో ఉన్న వాళ్ళని ఇప్పుడే వెతుకుతున్నాను. లైన్ లోనే ఉండండి.", "I'm finding the nearest volunteer right now. Stay on the line."),
@@ -102,6 +109,8 @@ ASIDES = {
 }
 # Back to the question, in a few words.
 BACK = {
+    "food": ("మరి, ఈ రాత్రికి తినడానికి, తాగడానికి సరిపడా ఉన్నాయా?", "So, do you have enough to eat and drink for tonight?"),
+    "short": ("మరి, ఏది తక్కువగా ఉంది?", "So, what is short?"),
     "self": ("మరి, మీరు సేఫ్ ఆ?", "So, are you safe?"), "need": ("ఇప్పుడు చెప్పండి, ఏమైంది?", "Now tell me, what happened?"),
     "sure": ("మరి, మీకు సహాయం కావాలా?", "So, do you need help?"), "move": ("మరి, షెల్టర్ కి వస్తారా?", "So, will you come to the shelter?"),
     "why": ("మరి, ఏం ఆపుతోంది?", "So, what is stopping you?"), "reached": ("షెల్టర్ కి చేరాక చెప్పండి.", "Tell me when you reach the shelter."),
@@ -128,7 +137,7 @@ def fixed(lang: str) -> list[str]:
     every = {**ASIDES, **LINES, **TALK}
     first = ["safe", "need", "move", "go_now", "why", "unclear", "sure", "stay", "who", "other", "here", "bye", "finding", "wait"]
     keys = [*first, *(k for k in every if k not in first and k not in ("go", "moment"))]
-    help_ = [line("help", lang, True, need=n) for n in ("breathing", "labour", "trapped", "water", "walk", "hurt", "medicine", "other")]
+    help_ = [line("help", lang, True, need=n) for n in ("breathing", "labour", "trapped", "water", "walk", "hurt", "medicine", "supplies", "other")]
     return [*help_[:1], *(every[k][0 if lang == "te" else 1] for k in keys if "{" not in every[k][1]), *(x[0 if lang == "te" else 1] for x in (*AFTER.values(), *BACK.values())), *help_[1:]]
 
 

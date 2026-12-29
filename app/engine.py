@@ -20,7 +20,7 @@ from pydantic import ValidationError
 
 from app import ears, lines, push, sarvam, voice
 from app.sarvam import ProviderError
-from app.world import NEEDS, REASONS, SCRIPT, SPEED, Drill, Home, Line, Said, Status, Volunteer, colony
+from app.world import areas, NEEDS, REASONS, SCRIPT, SPEED, Drill, Home, Line, Said, Status, Volunteer, colony
 
 log = logging.getLogger("safeah")
 
@@ -185,7 +185,7 @@ class Engine:
         fresh = colony()
         for h, new in zip(d.homes, [*fresh.homes, *(Home(number=h.number, name=h.name) for h in d.homes[len(fresh.homes):])]):
             h.turn += 1
-            for field in ("status", "need", "note", "asking", "tries", "unclear", "volunteer", "reason", "words", "final", "sheltered", "asked"):
+            for field in ("status", "need", "note", "asking", "tries", "unclear", "volunteer", "reason", "words", "final", "sheltered", "asked", "supplies"):
                 setattr(h, field, getattr(new, field))
             h.lines, h.script, h.real = [], new.script, h.armed or bool(h.push)
         for v, new in zip(d.volunteers, fresh.volunteers):
@@ -351,6 +351,9 @@ class Engine:
             return await self.neighbour_says(d, h, ears.Heard(status="unseen"))
         if h.asking == "which":
             return await self.next_home(d, h, ears.Heard(near="unsure"))
+        if h.asking in ("food", "short"):  # they are safe, only this answer is missing
+            await self.stock(d, h, ears.Heard())
+            return await self.show(d)
         if h.asking == "need":  # they already said they need help
             return await self.needs(d, h, "other")
         if h.asking in ("move", "why", "again_move"):  # safe, but no answer about the shelter
@@ -500,14 +503,21 @@ class Engine:
             heard = self.pressed(key, asking)
         elif h.talk:
             heard = await ears.talk(text, asking if h.asking or h.status in (Status.ASKING, Status.ALARM) else "", h.lang, self.call(d, h), other)
+        elif asking in ("food", "short"):
+            heard = (ears.food_by_rules if asking == "food" else ears.short_by_rules)(text)
         else:
             heard = await (ears.about_moving(text, asking) if moving else ears.understand(text, asking, other))
             heard.english = heard.english or SCRIPT.get(text, "")
         if h.turn != turn:
             return  # they spoke again meanwhile. Their words wait in `half` and are read together with the rest
         self.half.pop(h.token, None)
+        if h.talk and not key and asking in ("self", "again") and h.unclear and re.search(ears.FAINT, text, re.I):
+            heard = ears.Heard(status="safe")  # the second small "aa" after the same question: a yes
+        if heard.near and asking != "which" and not self.about_others(d, h, text):
+            heard.near = heard.near_need = ""  # nobody spoke of another home
+            self.about.pop(h.token, None)
         said = Said(who=h.name, text=f"Pressed {key}" if key else text, english="" if key or h.lang == "en" else heard.english)
-        said.meant = " ".join(f"{k}={v}" for k in ("status", "need", "near", "move", "reason", "ask") if (v := getattr(heard, k)))
+        said.meant = " ".join(f"{k}={v}" for k in ("status", "need", "near", "move", "reason", "lacks", "ask") if (v := getattr(heard, k)))
         h.lines.append(said)
         d.said = said
         log.info("UNDERSTOOD %s", said.meant or "nothing")
@@ -516,6 +526,14 @@ class Engine:
             await self.act(d, h, text, key, heard, asking, other, moving)
         finally:
             self.reply.pop(h.token, None)
+
+    @staticmethod
+    def about_others(d: Drill, h: Home, text: str) -> bool:
+        """Do their own words speak of another home, and of trouble there? A plain question about the neighbours is not trouble."""
+        low = text.lower()
+        named = any(n.lower() in low for x in d.homes if x is not h for n in (x.name.removesuffix(" family"), lines.name(x.name, "te")))
+        asks = re.search(r"సంగతి|గురించి|ఎలా ఉన్నారు|what about|how (are|is|about)", low) and not ears.danger(text) and not ears.cries(text)
+        return bool(named or re.search(ears.NEXT_DOOR + "|" + ears.THEY, text, re.I)) and not asks
 
     def call(self, d: Drill, h: Home) -> str:
         """What the AI may know while it talks to this home."""
@@ -593,6 +611,9 @@ class Engine:
                 return await self.show(d)
         if other:
             return await self.neighbour_says(d, h, heard)
+        if asking in ("food", "short") and h.asking == asking:
+            await self.stock(d, h, heard)
+            return await self.show(d)
         if moving and heard.status != "help":
             await self.decides(d, h, asking, heard, (heard.english or text) if not key else "")
             return await self.show(d)
@@ -613,7 +634,8 @@ class Engine:
             await self.ask(d, h, "move")
             await self.next_door(d, h)
         elif heard.status == "safe":
-            await self.safe(d, h, f"{h.name} said they are safe.")
+            h.unclear = 0
+            await self.said_safe(d, h)
         elif asking == "need":
             h.unclear += 1
             if h.talk and h.unclear < 2:
@@ -635,6 +657,10 @@ class Engine:
             return ears.Heard(near="second" if key == "2" else "first")
         if asking == "need":
             return ears.Heard(status="help", need={"1": "breathing", "2": "water", "3": "walk"}.get(key, "other"))
+        if asking == "food":
+            return ears.Heard(lacks={"1": "none", "2": "some"}.get(key, ""))
+        if asking == "short":
+            return ears.Heard(lacks={"1": "food", "2": "water", "3": "medicine"}.get(key, ""))
         if asking in ("move", "again_move"):
             return ears.Heard(move={"1": "yes", "2": "no"}.get(key, ""))
         if asking == "why":
@@ -710,6 +736,47 @@ class Engine:
         self.release(d, h)
         if line:
             await self.tell(d, h, line)
+        await self.next_door(d, h)
+        await self.finish(d)
+
+    async def said_safe(self, d: Drill, h: Home) -> None:
+        """Safe now. Before the call ends: can they get through the night?"""
+        why = f"{h.name} said they are safe."
+        if h.supplies or not (h.armed or h.real or "food" in h.script):
+            return await self.safe(d, h, why)
+        h.turn += 1
+        h.status, h.need, h.reason, h.note, h.changed, h.unclear = Status.SAFE, "", "", why, time.time(), 0
+        h.asking = "food"
+        self.note(d, why, "safe")
+        self.release(d, h)
+        await self.ask(d, h, "food")
+
+    async def stock(self, d: Drill, h: Home, heard: ears.Heard) -> None:
+        """The answer about rice, water and medicine. What is short is a real job for a volunteer."""
+        if heard.status == "help":
+            if heard.need:
+                return await self.needs(d, h, heard.need)
+            h.asking, h.status, h.changed = "need", Status.HELP, time.time()
+            return await self.ask(d, h, "need")
+        if heard.lacks == "some" and h.asking == "food":
+            h.asking = "short"
+            return await self.ask(d, h, "short")
+        if not heard.lacks:
+            h.unclear += 1
+            if h.unclear < 2:
+                return await self.ask(d, h, "back:" + h.asking)
+        if heard.lacks in ("", "some"):
+            h.supplies = "Something is short, not clear what" if h.asking == "short" else "Not clear if they have enough"
+        elif heard.lacks == "none":
+            h.supplies = "Enough for tonight"
+        else:
+            h.supplies = "Short of " + " and ".join({"food": "rice", "water": "drinking water", "medicine": "medicines"}[k] for k in heard.lacks.split())
+        self.note(d, f"{h.name}: {h.supplies[0].lower()}{h.supplies[1:]}.", "help" if h.supplies.startswith(("Short", "Something")) else "safe")
+        if h.supplies.startswith(("Short", "Something")):
+            return await self.needs(d, h, "medicine" if "medicine" in heard.lacks else "supplies")
+        h.asking = ""
+        h.turn += 1
+        await self.tell(d, h, "safe")
         await self.next_door(d, h)
         await self.finish(d)
 
@@ -867,6 +934,8 @@ class Engine:
             return
         h = d.home(v.home)
         h.sheltered = h.need in TO_SHELTER
+        if h.supplies.startswith("Short") and h.need in ("supplies", "medicine"):
+            h.supplies = f"{v.name} took care of it: {h.supplies[0].lower()}{h.supplies[1:]}"
         await self.safe(d, h, f"{v.name} brought {h.name} to the shelter." if h.sheltered
                         else f"{v.name} confirmed at the door: {h.name} is safe.", "")
         await self.dispatch(d)
@@ -892,7 +961,7 @@ class Engine:
         return True
 
     async def finish(self, d: Drill) -> None:
-        if not d.ended and not d.solo and all(h.status is Status.SAFE or h.status is Status.STAYING and h.final for h in d.homes):
+        if not d.ended and not d.solo and all(h.status is Status.SAFE and h.asking not in ("food", "short") or h.status is Status.STAYING and h.final for h in d.homes):
             d.ended = time.time()
             took = round(d.ended - d.began)
             staying = [h.name for h in d.homes if h.status is Status.STAYING]
@@ -912,12 +981,12 @@ def officer_view(d: Drill) -> dict:
         "place": d.place, "join": d.join, "began": 0 if d.solo else d.began, "calls_in": max(0, d.calls_at - time.time()) if d.calls_at else 0, "ended": d.ended, "now": time.time(), "voice": sarvam.enabled(), "speaks": voice.enabled(),
         "cut": d.cut, "outage": d.outage, "calls": Engine.CALLS, "answers": {k: [en for _, en in v] for k, v in lines.ANSWERS.items()}, "reasons": REASONS,
         "homes": [{**h.model_dump(include={"number", "token", "name", "lang", "line", "people", "care", "x", "y", "status", "need",
-                                           "note", "armed", "player", "volunteer", "neighbour", "second", "asked", "tries", "source", "guest", "reason", "words", "final", "low", "family", "family_token", "sheltered"}),
+                                           "note", "armed", "player", "volunteer", "neighbour", "second", "asked", "tries", "source", "guest", "reason", "words", "final", "low", "family", "family_token", "sheltered", "supplies"}),
                    "urgency": h.urgency, "what": NEEDS[h.need][1] if h.need else "",
                    "lines": [s.model_dump() for s in h.lines[-8:]]} for h in d.homes],
         "volunteers": [v.model_dump(include={"number", "token", "name", "vehicle", "x", "y", "state", "home", "minutes", "armed"})
                        for v in d.volunteers],
-        "log": d.log[-60:], "said": d.said and d.said.model_dump()}
+        "areas": areas(d), "log": d.log[-60:], "said": d.said and d.said.model_dump()}
 
 
 def home_view(d: Drill, h: Home) -> dict:

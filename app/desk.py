@@ -4,9 +4,10 @@ The answer is built here from the live list, so it cannot be made up."""
 import re
 
 from app import lines, sarvam
-from app.world import NEEDS, REASONS, Drill, Home, Status
+from app.world import NEEDS, REASONS, Drill, Home, Status, areas
 
 TOPICS = {
+    "areas": r"\b(area|zone|lane|street|road|colou?r)s?\b|affected|worst hit|ఏరియా|ప్రాంత|వీధి",
     "staying": r"refus|not leav|won'?t (leave|go|come)|staying|stay back|not coming|why|వెళ్ళట్లే|వెళ్లట్లే|రావట్లే|రాను అ|ఎందుకు|vellatle|ravatle|enduku",
     "silent": r"not (been )?(reach|answer)|no answer|unreach|missing|silent|సమాధానం|ఎత్తలే|దొరకలే|samadhanam",
     "moving": r"on the way|moving|left home|walking|shelter|దారిలో|షెల్టర్|బయల్దేర|daarilo",
@@ -34,7 +35,7 @@ async def answer(d: Drill, question: str) -> tuple[str, str, str]:
             data = await sarvam.think(
                 "An officer running a cyclone check asks a question in Telugu or English. Pick its topic. help = who needs help or is in "
                 "danger. silent = who has not answered. staying = who refuses to leave and why. moving = who is on the way to the "
-                "shelter. volunteers = who is free or busy. person = about one home, give its number. summary = anything else. "
+                "shelter. volunteers = who is free or busy. areas = which part of the colony is worst or how each part is. person = about one home, give its number. summary = anything else. "
                 f"home = 0 unless person. Homes: {names}", f"<<<{question}>>>", SCHEMA)
             topic = data.get("topic", "")
             if topic == "person" and 1 <= data.get("home", 0) <= len(d.homes):
@@ -110,6 +111,21 @@ def volunteers(d: Drill, lang: str) -> str:
     return "Free now: " + ", ".join(f"{v.name} with {'an' if v.vehicle == 'auto' else 'a'} {v.vehicle}" for v in free) + "." if free else "No volunteer is free."
 
 
+AREA_TE = {"west": "వెస్ట్ లేన్", "school": "స్కూల్ రోడ్డు", "market": "మార్కెట్ వీధి", "east": "ఈస్ట్ లేన్"}
+
+
+def parts(d: Drill, lang: str) -> str:
+    found = areas(d)
+    if not found[0]["level"]:
+        return summary(d, lang)
+    worst = next((a for a in found if a["worst"]), None)
+    by = {c: [AREA_TE[a["id"]] if lang == "te" else a["name"] for a in found if a["level"] == c] for c in ("red", "orange", "green")}
+    if lang == "te":
+        return (f"ఎక్కువ ప్రమాదం {AREA_TE[worst['id']]} లో ఉంది. " if worst else "") + " ".join(
+            f"{t}: {', '.join(by[c])}." for c, t in (("red", "రెడ్"), ("orange", "ఆరెంజ్"), ("green", "గ్రీన్")) if by[c])
+    return (f"{worst['name']} is worst hit: {worst['why']}. " if worst else "") + " ".join(f"{c.title()}: {', '.join(by[c])}." for c in by if by[c])
+
+
 def summary(d: Drill, lang: str) -> str:
     safe = sum(h.status is Status.SAFE for h in d.homes)
     if not d.began:
@@ -118,4 +134,4 @@ def summary(d: Drill, lang: str) -> str:
             else f"{safe} of {len(d.homes)} homes are safe. {help_(d, lang)} {staying(d, lang)}")
 
 
-TELL = {"help": help_, "silent": silent, "staying": staying, "moving": moving, "volunteers": volunteers, "summary": summary}
+TELL = {"areas": parts, "help": help_, "silent": silent, "staying": staying, "moving": moving, "volunteers": volunteers, "summary": summary}

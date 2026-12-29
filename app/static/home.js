@@ -10,6 +10,8 @@ const COME = [["1", "Yes, we will go", TE.come, "yes"], ["2", "No, we can't", TE
 const ANSWERS = {
   need: [["1", "Trouble breathing", TE.breathing], ["2", "Water inside", TE.water], ["3", "Cannot walk", TE.walk], ["4", "Something else", TE.other]],
   neighbour: [["1", "They are safe", TE.fine, "yes"], ["2", "They need help", TE.bad, "bad"], ["3", "Haven't seen them", TE.unseen]],
+  food: [["1", "Yes, we have enough", "సరిపడా ఉన్నాయి", "yes"], ["2", "No, something is short", "తక్కువగా ఉన్నాయి", "bad"]],
+  short: [["1", "Rice", "బియ్యం"], ["2", "Drinking water", "తాగే నీళ్ళు"], ["3", "Medicines", "మందులు"]],
   move: COME, again_move: COME,
   why: [["1", "Our animals", TE.animals], ["2", "Fear of theft", TE.theft], ["3", "Somebody can't walk", TE.elder], ["4", "No vehicle", TE.ride], ["5", "Another reason", TE.other]],
   reached: [["1", "We reached the shelter", TE.reached, "yes"], ["2", "We need help", TE.help, "bad"]],
