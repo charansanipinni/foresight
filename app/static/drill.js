@@ -85,4 +85,5 @@ export function stopDrill() {
   run += 1; on = false; document.body.classList.remove("drilling"); $("hud").hidden = true;
   homes.forEach((_, i) => { show(i, ""); say(i, ""); }); dispatchEvent(new Event("scroll"));
 }
-addEventListener("resize", () => { if (on) stopDrill(); });
+let wide0 = innerWidth;  // a phone hiding its address bar is not a turn
+addEventListener("resize", () => { if (innerWidth !== wide0) { wide0 = innerWidth; if (on) stopDrill(); } });
