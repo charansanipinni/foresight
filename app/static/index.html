@@ -3,128 +3,107 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#15162f">
+<meta name="theme-color" content="#0d161c">
 <title>Foresight: is every home safe?</title>
-<meta name="description" content="Foresight asks every home one question before a cyclone, by voice or keypad, and finds a volunteer for whoever needs help.">
+<meta name="description" content="Before a cyclone, Foresight calls every home, asks one question in Telugu or English, and finds a volunteer for whoever needs help.">
+<meta property="og:title" content="Foresight: is every home safe?">
+<meta property="og:description" content="Before a cyclone, Foresight calls every home, asks one question, and sends help where the answer is no, or silence.">
 <link rel="icon" href="/icon.svg"><link rel="manifest" href="/app.webmanifest">
 <link rel="preload" href="/fonts/latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css">
+<link rel="preload" href="/img/colony.webp" as="image">
+<link rel="stylesheet" href="/site.css">
 <script type="module" src="/index.js"></script>
 </head>
-<body class="front">
-<nav class="pill" id="pill" aria-label="On this page"><a href="#onecall">One call</a><a href="#silence">No answer</a><a href="#list">The list</a><a href="#talk">Talk to it</a></nav>
-<section class="scene" id="scene">
-  <header><a class="logo" href="/">Foresight<b>?</b></a><a class="quiet" href="#onecall">Watch one call</a></header>
-  <div class="words">
-    <h1>Safe ah?</h1>
-    <p>Before a cyclone, Foresight asks every home this one question, in Telugu or English. A light comes on only when a person says yes. For anyone who needs help, it finds a volunteer.</p>
-    <div class="row"><button class="lamp" id="go">Start a practice drill</button><span class="drill-tag">Sample colony. No real calls are made.</span></div>
+<body>
+<header class="top"><a class="logo" href="/">Foresight<b>?</b></a><nav><a href="#call">One call</a><a href="#silence">No answer</a><a href="#officer">The officer</a></nav><button class="lamp small" data-start>Start the drill</button></header>
+
+<section class="hero" id="drill">
+  <div class="stage" id="stage">
+    <div class="world" id="world"><img src="/img/colony.webp" width="2560" height="1440" alt="A fishing colony at dusk under heavy storm clouds, every window dark"><div id="homes"></div></div>
+    <canvas id="rain" aria-hidden="true"></canvas><i class="flash" id="flash"></i>
+    <div class="words" id="words">
+      <h1>Safe ah?</h1>
+      <p>Before a cyclone, Foresight calls every home and asks this one question, in Telugu or English. If the answer is no, or nobody answers, it finds a person to go.</p>
+      <div class="row"><button class="lamp" data-start>Start the drill</button><a class="quiet" href="#call">See one call</a></div>
+    </div>
+    <p class="lit-line" id="lit-line">A window lights only when a person says yes.</p>
+    <div class="hud" id="hud" hidden>
+      <div class="count"><b id="safe">0</b><span>of 12 homes safe</span><button class="quiet small" id="stop">Stop</button></div>
+      <div class="panel" id="panel" aria-live="polite"></div>
+    </div>
   </div>
 </section>
 
 <main>
-<section class="onecall" id="onecall" aria-label="One call, from question to help">
+<section class="storm" aria-label="Why it exists">
+  <div class="pin"><figure><img src="/img/storm.webp" width="2400" height="1500" loading="lazy" alt="A huge spiral storm photographed from orbit"></figure>
+    <div class="say"><h2>We can track the storm from space. Who tracks the people?</h2><p>A warning can only speak. It cannot tell an officer who is safe, who is stuck, and who never picked up. Foresight listens.</p></div>
+  </div>
+</section>
+
+<section class="story" id="call" aria-label="One call, from question to help">
   <div class="pin">
-    <canvas id="wall" aria-hidden="true"></canvas>
-    <div class="beat" id="beat"></div>
-    <ol class="ticks" id="ticks" aria-hidden="true"></ol>
-  </div>
-</section>
-
-<section class="band rings" id="silence">
-  <h2>Nobody picks up. That is also an answer.</h2>
-  <ol class="row-rings" id="rings"></ol>
-  <div class="ring-says"><div aria-live="polite"><b id="rings-title"></b><p id="rings-text"></p></div><button class="lamp" id="rings-answer"></button></div>
-  <p class="aside">Many phones silent at once? Then the network is probably down. Foresight says so, and sends volunteers to the homes at most risk first.</p>
-</section>
-
-<section class="band list" id="list">
-  <div>
-    <div>
-      <h2>It never guesses who lives next door</h2>
-      <p>Each home names two neighbours it trusts when it registers. Foresight asks only them, and never tells them anything about your health.</p>
-      <ul class="ways">
-        <li><b>You register yourself</b>One short form, or a call.</li>
-        <li><b>A secretariat worker does it with you</b>For anyone without a smartphone.</li>
-        <li><b>A neighbour speaks for you</b>For homes with no phone, if you agree.</li>
-        <li><b>A volunteer adds you</b>Found on the road and not on the list? They can still send help.</li>
-      </ul>
-    </div>
-    <div class="entry" aria-label="A sample registration">
-      <span class="who">Yesu Babu</span><span>Fisherman, lives alone</span>
-      <dl><div><dt>Phone</dt><dd>Keypad, speaks Telugu</dd></div><div><dt>First neighbour</dt><dd>Ganga</dd></div><div><dt>Second neighbour</dt><dd>Kondamma</dd></div><div><dt>Agreed to be called</dt><dd>Yes, can stop any time</dd></div></dl>
-      <small>Sample person. This drill uses no real phone numbers.</small>
-    </div>
-  </div>
-</section>
-
-<section class="band phones" id="talk">
-  <div>
-    <div>
-      <h2>Let it call your phone</h2>
-      <p>Open a drill, scan one code, and pick a home. Your phone rings. Talk to Foresight the way you talk to anyone: ask it who it is, change your mind, cut it off in the middle.</p>
-      <p>The officer's screen changes while you speak.</p>
-      <button class="lamp" id="go3">Connect phones</button>
-    </div>
-    <div class="trio"><img src="/call-ring.jpg" width="390" height="844" loading="lazy" alt="A phone showing an incoming call from Foresight, marked as an AI assistant and a practice drill"><img src="/call-talk.jpg" width="390" height="844" loading="lazy" alt="The call in progress: rows of small windows light up with Foresight's voice above the words it is saying"><img src="/call-you.jpg" width="390" height="844" loading="lazy" alt="The windows turn blue while the person answers"></div>
-  </div>
-</section>
-
-<section class="band try" id="try">
-  <div>
-    <div>
-      <h2>You are home. The phone rings.</h2>
-      <p class="lead" id="lead">Press the green key to answer. This is how it works for someone without a smartphone.</p>
-      <div class="window" id="window"><span id="pane">Dark, until you answer</span></div>
-    </div>
-    <div id="phone"></div>
-  </div>
-</section>
-
-<section class="band">
-  <div class="drop">
-    <h2>The volunteer's tyre goes flat. Now what?</h2>
-    <ol>
-      <li><b>Ravi is driving to Lakshmi</b>She has trouble breathing, so she is first in the queue.</li>
-      <li style="--c:#ff4a5e"><b>Ravi says he can't make it</b>He taps one button on his phone.</li>
-      <li><b>Anitha is asked straight away</b>She is the nearest free person with a car. A bike would be no use here.</li>
-      <li style="--c:#ffb648"><b>Lakshmi hears the change</b>“Ravi can't come. Anitha is coming by car.”</li>
+    <figure><img src="/img/listen.webp" width="1920" height="1080" loading="lazy" alt="An older woman sits in a dark room with a keypad phone at her ear, rain on the window"></figure>
+    <figure><img src="/img/listen.webp" width="1920" height="1080" loading="lazy" alt=""></figure>
+    <figure><img src="/img/car.webp" width="1920" height="1080" loading="lazy" alt="A small car drives through a flooded village lane at night, headlights on"></figure>
+    <figure><img src="/img/door.webp" width="1920" height="1080" loading="lazy" alt="A volunteer in a raincoat reaches an older woman at her lit doorway"></figure>
+    <ol id="beats">
+      <li><span>Foresight</span><p>“Hello Lakshmi. This is a drill. Are you safe?”</p><small>It rings any phone, even one with only keys.</small></li>
+      <li class="you"><span>Lakshmi</span><p>“No… I can't breathe properly.”</p><small>She says it in her own words. AI turns that into one fact: breathing trouble.</small></li>
+      <li><span>Foresight</span><p>“Anitha is coming by car. About 4 minutes.”</p><small>Fixed rules put her first and pass over a nearer bike, because she needs a car.</small></li>
+      <li><span>Anitha, at the door</span><p>“I'm with her. She is okay.”</p><small>Only now does Lakshmi's window light up.</small></li>
     </ol>
+    <canvas id="voice" aria-hidden="true"></canvas>
   </div>
-  <img class="shot" src="/officer.jpg" width="1600" height="900" loading="lazy" alt="The officer's screen during a drill: lit homes are safe, red homes need help, purple homes are staying. Beside the map, an officer asks who is still stuck.">
 </section>
 
-<section class="band heard">
-  <div class="drop">
-    <div>
-      <blockquote>“No, we have two buffaloes. Who will look after them?”</blockquote>
-      <p>Some people hear the warning and still stay. Foresight asks what is stopping them.</p>
+<section class="silence" id="silence">
+  <div class="pin">
+    <div class="house" id="house"><img src="/img/colony.webp" alt="" loading="lazy"><i></i></div>
+    <div class="steps">
+      <h2>Nobody picks up. That is also an answer.</h2>
+      <ol id="steps">
+        <li><b>It calls three times</b><p>Most people were outside, or asleep.</p></li>
+        <li><b>It asks a neighbour they chose</b><p>Then a second one. It never says anything about their health.</p></li>
+        <li><b>A volunteer goes to the door</b><p>The nearest free person whose vehicle can do the job.</p></li>
+        <li><b>Someone has seen them</b><p>The window lights. Silence alone never counts as safe.</p></li>
+      </ol>
     </div>
-    <ol>
-      <li><b>It asks why, once</b>Animals, fear of theft, someone who can't walk, no vehicle. In their own words, or with keys 1 to 5.</li>
-      <li style="--c:#ffb648"><b>It sends what it can</b>No vehicle, or a parent who can't walk? A volunteer is on the way.</li>
-      <li style="--c:#8d7ab8"><b>The officer answers the rest</b>One answer, like “there is a shed for animals”, is spoken to every home with that reason.</li>
-      <li style="--c:#1a7f56"><b>They decide</b>A no is respected and written down. A yes counts as safe only after they say they reached the shelter.</li>
-    </ol>
   </div>
 </section>
 
-<section class="band never">
+<section class="officer" id="officer">
+  <h2>One officer sees every home, live</h2>
+  <p>Who is safe, who is stuck, who is driving where. The officer can overrule anything, and answer the people who refuse to leave.</p>
+  <div class="tilt"><img id="screen" src="/officer.jpg" width="1600" height="900" loading="lazy" alt="The officer's screen during a drill: a map of homes with their status, and beside it an officer asking who is still stuck"></div>
+</section>
+
+<section class="phone-call" id="talk">
+  <div class="copy">
+    <h2>Let it call you</h2>
+    <p>Scan this with your phone, type the code the team gives you, and pick a home. Your phone rings and you talk to Foresight.</p>
+    <img class="qr" src="/img/play-qr.svg" width="210" height="210" alt="QR code that opens the live call on your phone">
+    <a class="lamp" href="/play">Open the call</a>
+    <small>The live voice runs from the team's laptop, so it works while they have it on.</small>
+  </div>
+  <div class="phones"><img src="/call-ring.jpg" width="390" height="844" loading="lazy" alt="A phone showing an incoming call from Foresight, marked as an AI assistant and a practice drill"><img src="/call-talk.jpg" width="390" height="844" loading="lazy" alt="The call in progress, with Foresight's words written on the screen"></div>
+</section>
+
+<section class="never">
   <h2>What it will never do</h2>
   <dl>
-    <div><dt>Count silence as safe</dt><dd>Only a person can switch a light on: the resident, a neighbour, the volunteer at the door, or the officer.</dd></div>
-    <div><dt>Let AI decide who goes first</dt><dd>AI only listens and understands. Urgency and matching follow fixed rules the officer can read and overrule.</dd></div>
-    <div><dt>Pretend to be human, or the government</dt><dd>Every call opens by saying it is an AI assistant and a drill. The alarm is our own sound, not the official alert.</dd></div>
-    <div><dt>Threaten, or make up a promise</dt><dd>It never says a shed or a police patrol exists. Only the officer can say that, and Foresight passes it on.</dd></div>
-    <div><dt>Tell neighbours about your health</dt><dd>They are asked only if they have seen you. Health notes stay on the officer's screen, and the relative you choose sees only that you are safe.</dd></div>
+    <div><dt>Count silence as safe</dt><dd>Only a person can: the resident, a neighbour, the volunteer at the door, or the officer.</dd></div>
+    <div><dt>Let AI decide who goes first</dt><dd>AI listens and speaks. Urgency and matching follow fixed rules the officer can read.</dd></div>
+    <div><dt>Pretend to be human, or the government</dt><dd>Every call opens by saying it is an AI assistant and a drill.</dd></div>
+    <div><dt>Make up a promise</dt><dd>Only the officer can say a shelter or a shed is ready. Foresight passes it on.</dd></div>
   </dl>
 </section>
 
-<section class="band end">
-  <h2>Twelve homes. One storm. See if every light comes on.</h2>
-  <button class="lamp" id="go2">Start a practice drill</button>
-  <small>This is a prototype for drills. In a real emergency call 112.</small>
+<section class="end">
+  <h2>Twelve homes. One storm.<br>See if every light comes on.</h2>
+  <button class="lamp" data-start>Start the drill</button>
 </section>
 </main>
+<footer><p>This is a prototype for drills, with sample homes and people. In a real emergency call 112.</p><p id="credits">The colony, the people and the car are AI-generated pictures, not real events or real victims. The storm is a real photograph from orbit, from Pexels, shown as an example.</p><p><a href="http://localhost:8010">Team only: open the officer screen on this laptop</a></p></footer>
 </body>
 </html>

@@ -1,78 +1,102 @@
-import { $, post } from "/common.js";
-import { Scene } from "/scene.js";
-import { makeKeypad } from "/keypad.js";
-import { lampOn } from "/sounds.js";
-import "/onecall.js";
-import "/rings.js";
+import { $, el, post } from "/common.js";
+import { lampOn, ring, alarm } from "/sounds.js";
+import { startDrill, stopDrill, look, homes, show, running } from "/drill.js";
 
-for (const id of ["go", "go2", "go3"]) $(id).onclick = async ({ currentTarget }) => {
-  currentTarget.disabled = true;
-  if (location.hostname.endsWith("trycloudflare.com")) { location.href = "/play"; return; }  // friends join, only the laptop starts drills
-  try { location.href = `/officer/${(await post("/api/drills")).key}${id === "go3" ? "#phones" : ""}`; }
-  catch (error) { currentTarget.disabled = false; currentTarget.textContent = error.message; }
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const laptop = ["localhost", "127.0.0.1"].includes(location.hostname);  // the team's laptop runs the real drill, with the officer screen
+const starts = [...document.querySelectorAll("[data-start]")];
+
+for (const b of starts) b.onclick = async () => {
+  if (!laptop) return startDrill({ calm, sound: { lampOn, ring, alarm } });
+  for (const s of starts) s.disabled = true;
+  try { location.href = `/officer/${(await post("/api/drills")).key}`; }
+  catch (error) { for (const s of starts) s.disabled = false; b.textContent = error.message; }
 };
-addEventListener("pageshow", () => { for (const id of ["go", "go2", "go3"]) $(id).disabled = false; });
+$("stop").onclick = stopDrill;
+addEventListener("keydown", (e) => { if (e.key === "Escape" && running()) stopDrill(); });
+addEventListener("pageshow", () => { for (const s of starts) s.disabled = false; });
+if (["#drill-now", "#try"].includes(location.hash) && !laptop) startDrill({ calm, sound: null });
 
-// ---------- the colony answers, one window at a time
-const spots = [[27, 47], [47, 62], [58, 70], [36, 38], [69, 44], [40, 74], [78, 66], [85, 55], [57, 33], [18, 63], [72, 27], [29, 81]];
-const homes = spots.map(([x, y], i) => ({ number: i + 1, name: `Home ${i + 1}`, x, y, status: "waiting" }));
-const cars = [{ number: 1, name: "Anitha", vehicle: "car", x: 47, y: 46, state: "free", home: 0, minutes: 0 }, { number: 2, name: "Ganesh", vehicle: "boat", x: 66, y: 86, state: "free", home: 0, minutes: 0 }];
-const scene = new Scene($("scene"), { view: innerWidth < 900 && innerHeight > 480 ? "200 -250 400 860" : "-190 -40 1190 640" });
-const set = (n, status) => { homes[n - 1].status = status; scene.show(homes); };
-const car = (n, state, home = 0) => { Object.assign(cars[n - 1], { state, home, minutes: -8 }); scene.move(cars); };
-const story = [
-  [.6, () => homes.forEach((h) => set(h.number, "alarm"))],
-  [2.2, () => homes.forEach((h) => set(h.number, "asking"))],
-  [1, () => { set(4, "safe"); scene.bubble(4, "Yes, all of us"); }], [.7, () => set(10, "safe")],
-  [.8, () => { set(8, "safe"); }], [.6, () => set(12, "safe")],
-  [.9, () => { set(1, "help"); scene.bubble(1, "I can't breathe well"); }], [1.2, () => car(1, "going", 1)],
-  [.6, () => set(11, "safe")], [.7, () => { set(9, "safe"); scene.bubble(9, "Safe!"); }], [.7, () => set(6, "safe")],
-  [.5, () => { set(7, "silent"); scene.bubble(7, "No answer. Asking next door"); }], [1.6, () => set(5, "safe")],
-  [1.4, () => car(2, "going", 7)], [1, () => { set(2, "safe"); }], [.7, () => { set(3, "safe"); scene.bubble(3, "Neighbour: they are fine"); }],
-  [3, () => { car(1, "there", 1); set(1, "safe"); }], [2, () => { car(2, "there", 7); set(7, "safe"); }],
-  [7, () => { homes.forEach((h) => { h.status = "waiting"; }); scene.show(homes); car(1, "free"); car(2, "free"); }],
-];
-scene.show(homes); scene.move(cars);
-if (matchMedia("(prefers-reduced-motion: reduce)").matches) homes.forEach((h) => set(h.number, h.number === 1 ? "help" : h.number === 7 ? "silent" : "safe"));
-else (async () => { for (;;) for (const [wait, step] of story) { await new Promise((r) => setTimeout(r, wait * 1000)); step(); } })();
+// ---------- everything that follows the scroll
+const clamp = (v) => Math.max(0, Math.min(1, v)), ease = (v) => v * v * (3 - 2 * v), part = (v, a, b) => clamp((v - a) / (b - a));
+const far = (node) => { const r = node.getBoundingClientRect(); return clamp(-r.top / Math.max(1, r.height - innerHeight)); };
+const near = (node) => { const r = node.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; };
+const hero = document.querySelector(".hero"), story = $("call"), silence = $("silence"), storm = document.querySelector(".storm"), screen = $("screen");
+const figures = [...story.querySelectorAll("figure")], lines = [...$("beats").children], steps = [...$("steps").children];
+const order = [4, 1, 7, 9, 2, 6, 0, 10, 5, 3, 8, 11];
+let beat = 0;
 
-// ---------- try it
-let step = "ringing";
-const say = (lead, pane, mood = "") => { $("lead").textContent = lead; $("pane").textContent = pane; $("window").dataset.is = mood; };
-const pad = makeKeypad({
-  onCall() {
-    if (step !== "ringing" && step !== "done") return;
-    step = "asked"; pad.ringing(false);
-    pad.write("On call: Foresight, AI", "This is a drill. Safe ah?", "1 safe    2 help");
-    say("It speaks the question aloud on a real screen. Press 1 or 2.", "Listening…");
-  },
-  onKey(key) {
-    if (step === "asked" && key === "1") {
-      step = "done"; pad.write("Thank you", "Good. Stay inside, away from windows.", "Call ended"); lampOn();
-      say("That is all it takes. The officer sees your home light up.", "Safe", "safe");
-    } else if (step === "asked" && key === "2") {
-      step = "need"; pad.write("What is wrong?", "1 breathing  2 water inside  3 cannot walk", "4 something else");
-      say("One more question, so the right vehicle comes.", "Needs help", "help");
-    } else if (step === "need" && "1234".includes(key)) {
-      const who = { 1: "Anitha is coming by car", 2: "Ganesh is coming by boat", 3: "Ravi is coming by auto", 4: "Kiran is coming by bike" }[key];
-      step = "done"; pad.write("Help is on the way", `${who}. About 5 minutes.`, "Stay on this phone");
-      say("The vehicle depends on the problem. Breathing trouble never gets a bike.", who, "help");
-    }
-  },
-  onEnd() { reset(); },
-});
-function reset() {
-  step = "ringing"; pad.ringing(!matchMedia("(prefers-reduced-motion: reduce)").matches);
-  pad.write("Incoming call", "Foresight drill", "Green key to answer");
-  say("Press the green key to answer. This is how it works for someone without a smartphone.", "Dark, until you answer");
+function hold(t, i, n) {  // 1 while scene i is on, with a short fade at each end
+  const a = i / n, b = (i + 1) / n, f = .22 / n;
+  return Math.min(i ? part(t, a - f, a + f) : 1, i < n - 1 ? 1 - part(t, b - f, b + f) : 1);
 }
-$("phone").append(pad.node);
-reset();
+function frame() {
+  document.querySelector(".top").classList.toggle("solid", scrollY > innerHeight * .7);
+  if (near(hero) && !running()) {
+    const t = far(hero), tall = innerWidth < innerHeight;
+    look(tall ? .22 + .5 * ease(part(t, .1, 1)) : .5, .5 + .3 * t, 1 + (calm ? 0 : .24) * ease(t), .5);
+    $("words").style.opacity = 1 - part(t, .12, .34); $("words").style.visibility = t > .34 ? "hidden" : "";
+    $("lit-line").style.opacity = part(t, .4, .52);
+    const lit = Math.round(part(t, .3, .88) * 12);
+    order.forEach((n, i) => show(n, i < lit ? "safe" : ""));
+  }
+  if (storm && near(storm)) { const t = far(storm); storm.querySelector("img").style.transform = calm ? "" : innerWidth < innerHeight ? `scale(${1.3 - .28 * t})` : `scale(${1.45 - .25 * t}) rotate(${-5 * t}deg)`; }
+  if (near(story)) {
+    const t = far(story), n = lines.length;
+    beat = Math.min(n - 1, Math.floor(t * n));
+    figures.forEach((f, i) => { const v = hold(t, i, n), own = part(t, i / n, (i + 1) / n); f.style.opacity = i === 0 ? 1 : i / n - .06 < t ? part(t, i / n - .055, i / n + .055) : 0;
+      if (v > 0 && !calm) f.firstElementChild.style.transform = i < 2 ? `scale(${1.02 + .16 * (i + own)})` : i === 2 ? `scale(${1 + .3 * own})` : `scale(${1.14 - .12 * own})`; f.firstElementChild.style.transformOrigin = i < 2 ? "72% 38%" : i === 2 ? "66% 66%" : "66% 45%"; });
+    lines.forEach((l, i) => { const v = hold(t, i, n); l.style.opacity = v ** 3; l.style.visibility = v ? "" : "hidden"; });
+  }
+  if (near(silence)) {
+    const t = far(silence) * steps.length;
+    steps.forEach((s, i) => { s.style.setProperty("--p", clamp(t - i)); s.classList.toggle("on", t >= i && t < i + 1 || i === steps.length - 1 && t >= i); });
+    $("house").classList.toggle("on", t >= 3);
+  }
+  if (near(screen) && !calm) { const r = screen.parentElement.getBoundingClientRect(), t = ease(part(innerHeight - r.top, 0, innerHeight * .75)); screen.style.transform = `rotateX(${34 * (1 - t)}deg) scale(${.86 + .14 * t})`; }
+}
+let queued = false;
+const queue = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; frame(); }); } };
+addEventListener("scroll", queue, { passive: true });
 
-// The small menu appears after the first screen and marks where you are.
-const links = [...document.querySelectorAll("#pill a")];
-const covered = new Set();  // it stays away from the first screen and the call story, which fill the window
-const cover = new IntersectionObserver((all) => { for (const e of all) covered[e.isIntersecting ? "add" : "delete"](e.target); $("pill").classList.toggle("on", !covered.size); }, { rootMargin: "0px 0px -30% 0px" });
-for (const id of ["scene", "onecall"]) cover.observe($(id));
-const watch = new IntersectionObserver((all) => { for (const e of all) links.find((a) => a.hash === `#${e.target.id}`).classList.toggle("here", e.isIntersecting); }, { rootMargin: "-50% 0px -49% 0px" });
-for (const a of links) watch.observe(document.querySelector(a.hash));
+// One house from the same picture, seen close.
+function house() {
+  const box = $("house"), img = box.querySelector("img"), [cx, cy] = [545, 662], s = Math.max(box.clientWidth / 235, box.clientHeight / 260);
+  Object.assign(img.style, { width: `${1600 * s}px`, left: `${box.clientWidth / 2 - cx * s}px`, top: `${box.clientHeight / 2 - cy * s}px` });
+  for (const u of box.querySelectorAll("u")) u.remove();
+  for (const [x, y, w, h] of homes[3].windows) { const u = el("u"); Object.assign(u.style, { left: `${box.clientWidth / 2 + (x - cx) * s}px`, top: `${box.clientHeight / 2 + (y - cy) * s}px`, width: `${w * s}px`, height: `${h * s}px` }); img.after(u); }
+}
+addEventListener("resize", () => { house(); size(); queue(); });
+house();
+
+// ---------- rain, far lightning, and the line that moves while someone speaks
+const rain = $("rain"), g = rain.getContext("2d"), voice = $("voice"), v = voice.getContext("2d");
+let drops = [], W = 0, H = 0, flash = 4;
+function size() {
+  const r = Math.min(devicePixelRatio, 1.5);
+  W = rain.clientWidth; H = rain.clientHeight; rain.width = W * r; rain.height = H * r; g.setTransform(r, 0, 0, r, 0, 0);
+  voice.width = voice.clientWidth * r; voice.height = voice.clientHeight * r; v.setTransform(r, 0, 0, r, 0, 0);
+  drops = Array.from({ length: Math.min(420, W * H / 3400) }, () => { const z = Math.random() ** 2; return { x: Math.random() * W * 1.3, y: Math.random() * H, z, l: 9 + 34 * z, s: 620 + 1100 * z }; });
+}
+size();
+let last = performance.now();
+function tick(now) {
+  requestAnimationFrame(tick);
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (near(hero)) {
+    g.clearRect(0, 0, W, H); g.strokeStyle = "#cfe2ec";
+    for (const d of drops) {
+      d.y += d.s * dt; d.x -= d.s * .2 * dt; if (d.y > H) { d.y = -d.l; d.x = Math.random() * W * 1.3; }
+      g.globalAlpha = .08 + .2 * d.z; g.lineWidth = .6 + .9 * d.z; g.beginPath(); g.moveTo(d.x, d.y); g.lineTo(d.x + d.l * .2, d.y - d.l); g.stroke();
+    }
+    flash -= dt; if (flash < 0) { flash = 7 + Math.random() * 8; $("flash").animate([{ opacity: 0 }, { opacity: .55 }, { opacity: .12 }, { opacity: .38 }, { opacity: 0 }], { duration: 620 }); }
+  }
+  if (near(story)) {
+    const w = voice.clientWidth, h = voice.clientHeight, t = now / 1000, n = 46, on = [1, 1, .9, .7][beat];
+    v.clearRect(0, 0, w, h); v.fillStyle = beat === 1 ? "#a8d8ef" : "#ffc36a";
+    for (let i = 0; i < n; i++) { const a = Math.abs(Math.sin(t * 5.1 + i * .55) * Math.cos(t * 2.7 - i * .23)) * (.4 + .6 * Math.abs(Math.sin(t * 1.3 + i * .08))) * Math.sin(Math.PI * (i + .5) / n) * on, y = Math.max(3, a * h); v.fillRect(i * w / n, (h - y) / 2, 3, y); }
+  }
+}
+if (calm) { $("rain").remove(); $("voice").remove(); } else requestAnimationFrame(tick);
+frame();
+addEventListener("load", frame);
