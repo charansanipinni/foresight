@@ -801,6 +801,8 @@ async def test_the_call_of_dec_30(tmp_path, monkeypatch):
     assert "sending rescue" in h.lines[-1].text
     await e.needs(d, h, "other")
     assert v.state == "going" and v.turn == turn and "sending rescue" in h.lines[-1].text
+    await e.act(d, h, "please send help", "", ears.Heard(status="help"), "", "", False)
+    assert v.state == "going" and v.turn == turn and "sending rescue" in h.lines[-1].text and h.asking == ""
     from app.engine import Said
     h.lines.append(Said(who=h.name, text="x"))
     await e.act(d, h, f"Who is {v.name}?", "", ears.Heard(status="help", ask="other"), "", "", False)

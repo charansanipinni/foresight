@@ -624,7 +624,8 @@ class Engine:
             await self.decides(d, h, asking, heard, (heard.english or text) if not key else "")
             return await self.show(d)
         if heard.status == "help":
-            if heard.need or asking == "need":
+            v = d.volunteer(h.volunteer) if h.volunteer else None
+            if heard.need or asking == "need" or h.status is Status.HELP and v and v.state in ("offered", "going"):
                 await self.needs(d, h, heard.need or "other")
             else:
                 h.asking, h.status = "need", Status.HELP
