@@ -96,7 +96,9 @@ def easy(text: str, rules: "Heard", moving: bool = False) -> bool:
     if moving:
         return rules.status == "unclear" and rules.move == "yes" and not rules.reason and bool(re.search(EASY_YES, text, re.I)) and not re.search(TRICKY + "|" + STAY, text, re.I)
     if rules.status == "safe":
-        return not rules.doubt and not re.search(TRICKY, text, re.I)
+        if re.search(r"ఉన్నారు", text) and not re.search(r"మేము|మేం|మా |అందరం|అందరూ|ఇంట్లో", text):
+            return False  # "they are safe": who? Only the talk so far tells
+        return not rules.doubt and not re.search(TRICKY + "|" + MAYBE_NOT, text, re.I)
     return rules.status == "help" and rules.need == "breathing" and not re.search(r"\bno\b|ఇబ్బంది లే|సమస్య లే", text, re.I)
 
 
@@ -237,6 +239,7 @@ Then write reply, the words you say back.
 - Answer what this person actually said. If they asked something, answer it first. If they told you a worry, name that worry back in your own words.
 - 1 or 2 short sentences, at most 25 words together. The first sentence is very short, 2 to 5 words. Sound like a kind person on the phone. No lists, no emoji, no "press 1".
 - Do not repeat a sentence you already said in this call.
+- If their words make no sense in this talk, speech recognition misheard them. Then status is unclear and you say you did not hear that clearly and ask them to say it again. Never answer "I do not know" to words you did not understand.
 - If the question is still not answered, end by asking it again in new, short words. If they said something is wrong but not what, ask what happened. If their answer is clear, do not ask anything.
 - Never promise anything. Do not say that a volunteer, police, a doctor, a vehicle or money is coming, how long it takes, or that nothing bad will happen. The system says that by itself when it is true.
 - Say only facts listed here. You do NOT know if the shelter has food, how far it is, who is there, or when the power goes off: say you do not know and will tell the officer. This is a drill, so never say a cyclone is really coming.
@@ -288,6 +291,16 @@ def plain(text: str, asking: str) -> Heard | None:
     if asking in ("move", "again_move"):
         return Heard(move="yes" if yes else "no")
     return Heard(move="yes") if asking == "reached" and yes else None
+
+
+# A sentence that stops here goes on: "next door's…", "my…", "but…". The caller only took a breath.
+OPEN_END = r"(^|\s)(పక్కింటి|పక్క|పక్కన|మా|మీ|మన|నా|వాళ్ళ|వాళ్ల|కానీ|కాని|అంటే|అయితే|ఇంకా|ఎందుకంటే|ఒక|ఆ పక్క|the|my|our|their|his|her|and|but|because|if|a|is|are|was|i'm|to|of)[\s.,…]*$"
+THEY = r"వాళ్ళ|వాళ్ల|వాళ్లు|ఆయన|ఆవిడ|ఆమె|పక్కిం|\b(they|he|she|them|neighbou?r)\b"
+MAYBE_NOT = r"(safe|సేఫ్)\s*(గా\s*)?(ఏమీ?\s*)?క(ద|దు)[నుఅ]"  # "not safe, I think" and "safe, I think" sound the same to speech recognition
+
+
+def unfinished(text: str) -> bool:
+    return bool(re.search(OPEN_END, text.strip(), re.I)) and len(text.split()) <= 12
 
 
 def next_door(text: str) -> str:
@@ -348,7 +361,7 @@ async def talk(text: str, asking: str, lang: str, call: str = "", other: str = "
         heard.reply = ""  # no advice from the AI here, only the rules' own words
     elif heard.status == "help":  # nobody in trouble is told to walk to the shelter
         heard.reply = " ".join(s for s in re.split(r"(?<=[.?!।])\s+", heard.reply) if not re.search(r"school|shelter|స్కూల్|షెల్టర్", s, re.I))
-    if heard.status == "safe" and rules.need and not heard.near:
+    if heard.status == "safe" and (rules.need or re.search(MAYBE_NOT, text, re.I)) and not heard.near:
         heard.doubt = True
     if heard.move != "no":
         heard.reason = ""

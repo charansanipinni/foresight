@@ -569,3 +569,87 @@ async def test_when_will_they_come_is_a_question(tmp_path, monkeypatch):
     talk_engine(tmp_path, monkeypatch, [{"status": "help", "ask": "eta"}])
     heard = await ears.talk("When will they come?", "", "en")
     assert (heard.status, heard.ask) == ("unclear", "eta")
+
+
+async def spoken(engine, monkeypatch, asking="self"):
+    """A home on a spoken call, with the AI replaced by a list of what it was given."""
+    d, given = engine.create(), []
+    h = d.home(2)
+    engine.BREATH, engine.REPLY = .03, 5
+    d.began, h.talk, h.armed, h.real, h.script, h.status, h.asking = 1, True, True, True, {}, Status.ASKING, asking
+
+    async def talk(text, asking, *_):
+        given.append((text, asking))
+        await asyncio.sleep(.02)
+        return ears.Heard(status="unseen") if "తెలియదు" in text else ears.Heard(status="safe") if "safe" in text else ears.Heard(ask="other")
+    monkeypatch.setattr(ears, "talk", talk)
+    return d, h, given
+
+
+async def test_a_sentence_cut_by_a_short_pause_is_read_whole(engine, monkeypatch):
+    d, h, given = await spoken(engine, monkeypatch)
+    await engine.says(d, h, "పక్కింటి")
+    assert not given  # the caller only took a breath
+    engine.talking(d, h)
+    await engine.says(d, h, "వాళ్ళు safe.")
+    assert given == [("పక్కింటి వాళ్ళు safe.", "self")]
+
+
+async def test_a_half_sentence_is_answered_when_nothing_follows(engine, monkeypatch):
+    d, h, given = await spoken(engine, monkeypatch)
+    await engine.says(d, h, "పక్కింటి")
+    engine.talking(d, h)  # a noise, no words
+    await until(lambda: given)
+    assert given == [("పక్కింటి", "self")]
+
+
+async def test_words_said_while_the_ai_was_thinking_are_not_lost(engine, monkeypatch):
+    d, h, given = await spoken(engine, monkeypatch)
+    first = asyncio.create_task(engine.says(d, h, "Wait one second."))
+    await asyncio.sleep(.005)
+    await engine.says(d, h, "We are safe.")
+    await first
+    assert given[-1][0] == "Wait one second We are safe." and h.status is Status.SAFE
+
+
+async def test_a_second_thought_about_the_neighbour_still_counts(engine, monkeypatch):
+    d, h, given = await spoken(engine, monkeypatch, "neighbour:3")
+    x = d.home(3)
+    h.status, x.status = Status.SAFE, Status.ASKING
+    x.asked = [2, 12]
+    await engine.says(d, h, "తెలియదు అండి")
+    assert x.status is not Status.SAFE and x.need == "door"
+    await engine.says(d, h, "వాళ్ళు safe అండి")
+    assert given[-1][1] == "neighbour:3" and x.status is Status.SAFE
+
+
+def test_unfinished_and_unsure_words():
+    assert all(ears.unfinished(t) for t in ("పక్కింటి", "పక్కింటి.", "we are safe but", "మా"))
+    assert not any(ears.unfinished(t) for t in ("అవును", "వాళ్ళు safe", "Bye bye.", "మేము సేఫ్", "ledu"))
+    rules = ears.by_rules("ఆ safe అయినా ఉన్నారు.")
+    assert not ears.easy("ఆ safe అయినా ఉన్నారు.", rules)  # they are safe: who?
+    assert ears.easy("మేము అందరం సేఫ్ గా ఉన్నాం", ears.by_rules("మేము అందరం సేఫ్ గా ఉన్నాం"))
+    assert ears.re.search(ears.MAYBE_NOT, "వాళ్ళు safe కదనుకుంటా.")
+
+
+async def test_a_closed_page_rings_with_a_notification(engine, monkeypatch):
+    from app import push
+    sent = []
+
+    async def send(phone, title, text, path):
+        sent.append((title, path))
+        return True
+    monkeypatch.setattr(push, "send", send)
+    d = engine.create()
+    h = d.home(2)
+    h.push, h.real, engine.RING_CLOSED, engine.CALLS = {"endpoint": "x"}, True, .05, 2
+    await engine.start(d)
+    assert h.real and h.status is Status.ALARM  # the script does not answer for a real phone
+    await until(lambda: h.status is Status.SILENT)
+    assert sent == [("Foresight is calling", f"/call/{h.token}")] * 2
+
+
+def test_push_goes_only_to_browser_services():
+    from app import push
+    assert push.allowed("https://fcm.googleapis.com/fcm/send/abc") and push.allowed("https://web.push.apple.com/x")
+    assert not any(push.allowed(u) for u in ("http://127.0.0.1:8000/", "https://evil.com/fcm.googleapis.com/", "https://fcm.googleapis.com.evil.com/", "https://evilpush.apple.com/x"))

@@ -87,6 +87,7 @@ class Home(BaseModel):
     armed: bool = False      # somebody is really holding this phone
     real: bool = False       # it was a real phone in this check, also while its signal is gone. The script never answers for it
     talk: bool = False       # a spoken call: natural questions, no "press 1"
+    push: dict = {}          # this phone agreed to ring while its page is closed
     player: str = ""         # the first name of the friend playing this home
     volunteer: int = 0
     changed: float = 0
@@ -129,6 +130,7 @@ class Drill(BaseModel):
     outage: float = 0        # when Foresight noticed that many phones went silent together
     homes: list[Home]
     volunteers: list[Volunteer]
+    past: list[list[Said]] = []  # earlier calls in this drill, so a bad answer can be looked up. Deleted with the drill
     log: list[list] = []     # [seconds since the start, text, kind]
     said: Said | None = None
 
