@@ -61,6 +61,8 @@ class Engine:
         self.offers: dict[str, list[str]] = {}  # lines it may fetch
         self.reply: dict[str, list[str]] = {}  # the AI's answer to what was just said, by person
         self.waiting: dict[str, ears.Heard] = {}  # what a caller said about themselves, while we ask about a neighbour
+        self.voices: dict[str, float] = {}  # callers who are speaking right now, since when
+        self.missed: dict[str, list[dict]] = {}  # what they talked over. Said after all if it was only a noise
         self.half: dict[str, tuple[str, float]] = {}   # words not answered yet, because the caller went on speaking
         self.about: dict[str, tuple[int, float]] = {}  # the neighbour a caller was asked about a moment ago
         self.first: dict[str, list[str]] = {}  # an answer to say before the next line, by person
@@ -147,13 +149,18 @@ class Engine:
                 self.spawn(self.translate(d, person, said))
         if person.armed:
             question = isinstance(person, Home) and bool(person.asking)
+            chat = question or isinstance(person, Home) and all(k in lines.OPEN or k.startswith("back:") for k in keys)  # news about help is never dropped
             held = self.kept.get(person.token, set())
             sounds = [asyncio.create_task(self.sound("" if part in held else part, person.lang)) for part in spoken]  # each part is kept, so the next time it is instant
             for part, sound in zip(spoken, sounds):
                 audio = await sound
-                if question and person.turn != turn:
-                    return  # they spoke meanwhile, so this question is old
-                await self.hub.send(person.token, {"type": "say", "text": part, "lang": person.lang, "audio": audio, "question": question, "more": part is not spoken[-1]})
+                message = {"type": "say", "text": part, "lang": person.lang, "audio": audio, "question": question, "chat": chat, "more": part is not spoken[-1]}
+                if chat and time.time() - self.voices.get(person.token, 0) < 12:
+                    self.missed.setdefault(person.token, []).append(message)
+                    continue
+                if chat and person.turn != turn:
+                    return  # they said something newer meanwhile, so this answer is old
+                await self.hub.send(person.token, message)
 
     @staticmethod
     async def sound(text: str, lang: str) -> str:
@@ -276,12 +283,24 @@ class Engine:
         self.later(h, self.REPLY + extra, self.quiet, d, h)
 
     def talking(self, d: Drill, h: Home) -> None:
-        """They are speaking right now: do not count this as silence."""
+        """They are speaking right now: do not count this as silence, and do not answer the words before."""
+        self.voices[h.token] = time.time()
+        if h.token in self.half and not h.asking and h.status is not Status.ALARM:
+            h.turn += 1
+            return self.later(h, self.BREATH * 4, self.hears, d, h, "", True)
         if h.asking and h.status not in (Status.ALARM, Status.MOVING):
             h.turn += 1
             if h.token in self.half:  # they had said something already. If this was only a noise, answer that
                 return self.later(h, self.BREATH * 4, self.hears, d, h, "", True)
             self.wait_for(d, h, 20)
+
+    async def noise(self, d: Drill, h: Home) -> None:
+        """It was not a voice after all. Go on at once with what was being said."""
+        self.voices.pop(h.token, None)
+        for message in self.missed.pop(h.token, []):
+            await self.hub.send(h.token, message)
+        if h.token in self.half:
+            await self.hears(d, h, "", True)
 
     async def back(self, d: Drill, h: Home) -> None:
         """A phone has joined, or its signal is back. Carry on exactly where it was, without waiting for the next try."""
@@ -475,6 +494,8 @@ class Engine:
 
     async def hears(self, d: Drill, h: Home, text: str, whole: bool = False) -> None:
         h.turn += 1
+        self.voices.pop(h.token, None)
+        self.missed.pop(h.token, None)
         key = text.strip() if text.strip() in ("1", "2", "3", "4", "5") else ""
         if h.talk:
             before, when = self.half.pop(h.token, ("", 0))

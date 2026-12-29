@@ -3,12 +3,13 @@ import { toSmall, Voice } from "/common.js";
 import { clean, voice } from "/clean.js";
 
 const FRAME = 0.02;        // seconds per decision
-const PAUSE = 0.8;         // this much silence means they have finished. At half a second, people were cut off in the middle
+const PAUSE = 0.7;         // this much silence means they have finished. If they go on, the server puts both parts together
+const SHORT = 0.6;         // after a few words, such as "yes" or "I'm safe"
 const BEFORE = 0.35;       // kept from before the first loud sound, so no word is cut
 
 export class Call {
-  constructor({ send, onState, onError, onTalking, onGap }) {
-    Object.assign(this, { send, onState, onError, onTalking, muted: false, on: false, talking: false, waiting: 0 });
+  constructor({ send, onState, onError, onTalking, onNoise, onGap }) {
+    Object.assign(this, { send, onState, onError, onTalking, onNoise, held: [], muted: false, on: false, talking: false, waiting: 0 });
     this.player = new Voice({ send: async () => {}, onChange: () => this.changed(), onError });
     this.player.call = true;
     this.player.onLine = () => { clearTimeout(this.slow); if (this.asked) onGap?.(Math.round(performance.now() - this.asked)); this.asked = 0; };
@@ -20,6 +21,17 @@ export class Call {
 
   get speaking() { return this.player.state === "speaking" && Boolean(this.player.hush || window.speechSynthesis?.speaking); }
   changed() { this.onState(this.talking ? "you" : this.player.state === "speaking" ? "agent" : this.waiting ? "thinking" : "listening"); }
+
+  // An answer to older words waits while somebody speaks. It is dropped once their new words were heard.
+  say(message) {
+    if (message.chat && this.talking) return this.held.push(message);
+    this.player.say(message);
+  }
+  resume() {
+    const held = this.held; this.held = [];
+    if (this.on) for (const m of held) this.player.say(m);
+    this.onNoise?.();
+  }
 
   // Must run inside a tap.
   async open() {
@@ -77,23 +89,28 @@ export class Call {
       if (this.loud < (agent ? .24 : .09)) return;
       this.talking = true; this.quiet = 0; this.voiced = this.loud; this.since = performance.now();
       this.cut = agent ? this.player.now : null;
-      if (agent) { this.player.queue = this.player.queue.filter((m) => !m.question); this.player.hush?.(); window.speechSynthesis?.cancel(); }
+      const old = (m) => m.chat || m.question || m.filler;
+      this.held.push(...this.player.queue.filter((m) => old(m) && !m.filler));
+      this.player.queue = this.player.queue.filter((m) => !old(m));
+      if (agent) { this.player.hush?.(); window.speechSynthesis?.cancel(); }
       this.onTalking();
       return this.changed();
     }
     if (loud) { this.voiced += seconds; this.quiet = 0; } else this.quiet += seconds;
     const long = this.kept.length * seconds;
     if (performance.now() - this.since > 8000) { this.since = performance.now(); this.onTalking(); }
-    if (this.quiet < PAUSE && long < 25) return;
+    const pause = this.voiced < 1.2 ? SHORT : PAUSE;
+    if (this.quiet < pause && long < 25) return;
     const chunks = this.kept, enough = this.voiced > .16, cut = this.cut;
     this.reset();
     const sound = enough && clean(chunks, this.context.sampleRate);
-    if (sound && voice(sound, this.context.sampleRate, .1) > .1) this.pass([sound], cut); else { if (cut) this.player.say(cut); this.changed(); }
+    if (sound && voice(sound, this.context.sampleRate, .1) > .1) this.pass([sound], cut, pause); else { if (cut) this.player.say(cut); this.resume(); this.changed(); }
   }
 
-  async pass(chunks, cut) {
+  async pass(chunks, cut, pause) {
     this.waiting += 1;
-    this.asked = performance.now() - PAUSE * 1000;  // the moment they stopped speaking
+    const old = this.held; this.held = [];  // answers to older words: only needed if this was a noise
+    this.asked = performance.now() - pause * 1000;  // the moment they stopped speaking
     this.changed();
     clearTimeout(this.slow);
     // If the answer takes long, say "one moment" instead of leaving a silence.
@@ -102,7 +119,9 @@ export class Call {
     try { again = !(await this.send((rate) => toSmall(chunks, this.context.sampleRate, rate)))?.heard; }
     catch (error) { again = true; if (!cut) this.onError(error.message); }
     this.waiting -= 1;
+    if (again) this.held.unshift(...old);
     if (again && cut && this.on && !this.talking && this.player.state !== "speaking") this.player.say(cut);  // it was only noise: finish the sentence
+    if (again && !this.talking && !this.waiting) this.resume();
     this.changed();
   }
 

@@ -18,7 +18,7 @@ const warn = (text) => { notice.textContent = text; };
 const call = new Call({
   send: async (sound) => { const said = await deliver(sound); if (said?.heard) { you = said.heard; captions(); } return said; },
   onState: (state) => { document.body.dataset.voice = state; const s = $("call-state"); if (s) s.textContent = { you: "Listening to you", agent: "Foresight is speaking", thinking: "One moment", listening: call.muted ? "You are muted" : mic ? "Your turn. Just talk" : "Your turn. Use the keys" }[state]; },
-  onError: warn, onTalking: () => socket.send("talking"), onGap: (ms) => socket.send(`gap ${ms}`),
+  onError: warn, onTalking: () => socket.send("talking"), onNoise: () => socket.send("noise"), onGap: (ms) => socket.send(`gap ${ms}`),
 });
 
 /* A weak signal. The lines Foresight needs are already on this phone, sound is sent small, and when speech cannot get through,
@@ -248,7 +248,7 @@ const socket = connect("person", token, {
     else if (phase === "ended") show("ended");
     if (phase === "call") { captions(); if (before.status !== "safe" && state.status === "safe") lampOn(); }
   },
-  onSay(message) { if (message.type === "alarm") incoming(); else if (message.type === "warning") warned(message.seconds, true); else if (message.type === "keep") hold(message); else if (phase === "call") call.player.say({ ...message, audio: message.audio || kept.get(message.text) }); },
+  onSay(message) { if (message.type === "alarm") incoming(); else if (message.type === "warning") warned(message.seconds, true); else if (message.type === "keep") hold(message); else if (phase === "call") call.say({ ...message, audio: message.audio || kept.get(message.text) }); },
   onStatus(ok, text = "") {
     warn(text);
     if (ok && lost && arm) rejoin();

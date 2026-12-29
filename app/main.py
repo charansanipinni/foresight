@@ -24,7 +24,7 @@ from app.hub import Hub
 from app.world import Drill, Home, Line, Volunteer
 
 # Times and failures only, never what people said or the key.
-logging.basicConfig(level=logging.INFO, handlers=[
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s", handlers=[
     logging.StreamHandler(), logging.FileHandler("safeah.log", encoding="utf-8")])
 logging.getLogger("httpx").setLevel(logging.WARNING)
 STATIC = Path(__file__).parent / "static"
@@ -507,6 +507,8 @@ async def live(socket: WebSocket, kind: str, key: str):
                     engine.kept.setdefault(key, set()).add(engine.offers[key][int(word[5:])])
             elif word == "talking" and isinstance(p, Home):
                 engine.talking(d, p)
+            elif word == "noise" and isinstance(p, Home):
+                engine.spawn(engine.noise(d, p))
             elif word.startswith("gap ") and word[4:].isdigit():
                 logging.getLogger("safeah").info("REPLY after %d ms", int(word[4:]))
     except WebSocketDisconnect:

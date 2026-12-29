@@ -812,3 +812,52 @@ async def test_the_call_of_dec_30(tmp_path, monkeypatch):
     h.status, h.need = Status.SAFE, ""
     await e.act(d, h, "Uh-huh.", "", ears.Heard(), "", "", False)
     assert len(h.lines) == before
+
+
+async def test_an_answer_to_older_words_is_not_said(tmp_path, monkeypatch):
+    """The caller speaks again while the answer is being made: only the newest words are answered. A noise brings it back."""
+    e, d = talk_engine(tmp_path, monkeypatch, [{"ask": "other", "reply": "I am an AI."}, {"ask": "other", "reply": "It is a drill."}, {"ask": "other", "reply": "Take rice."}])
+    h = next(h for h in d.homes if h.lang == "en" and not h.low and h.line != "none")
+    h.talk, h.status, h.asking, h.armed = True, "asking", "self", True
+    sent, go = [], asyncio.Event()
+
+    async def send(token, message):
+        if token == h.token and message.get("type") == "say":
+            sent.append(message["text"])
+
+    async def sound(text, lang):
+        await go.wait()
+        return ""
+    monkeypatch.setattr(e.hub, "send", send)
+    monkeypatch.setattr(e, "sound", sound)
+    first = asyncio.create_task(e.says(d, h, "did you eat"))
+    await until(lambda: h.lines and h.lines[-1].who == "Foresight")
+    e.talking(d, h)
+    go.set()
+    await first
+    assert not sent
+    await e.says(d, h, "is this a game")
+    assert sent[0] == "It is a drill." and "I am an AI." not in sent
+    sent.clear()
+    go.clear()
+    third = asyncio.create_task(e.says(d, h, "what should I cook"))
+    await until(lambda: "rice" in h.lines[-1].text)
+    e.talking(d, h)
+    go.set()
+    await third
+    assert not sent
+    await e.noise(d, h)
+    assert sent[0] == "Take rice."
+
+
+@pytest.mark.parametrize("text,need,want", [("I'm not safe at home", "water", ""), ("the kitchen is full of water", "water", "water"),
+                                            ("మా నాన్నకి శ్వాస అందట్లేదు", "breathing", "breathing"), ("నేను ఇంట్లో సేఫ్ గా లేను", "water", "")])
+async def test_the_ai_never_guesses_the_trouble(monkeypatch, text, need, want):
+    from app import sarvam
+
+    async def think(*_):
+        return {"status": "help", "need": need, "near": "", "near_need": "", "move": "", "reason": "", "ask": "", "reply": "I hear you."}
+    monkeypatch.setattr(sarvam, "enabled", lambda: True)
+    monkeypatch.setattr(sarvam, "think", think)
+    heard = await ears.talk(text, "self", "en")
+    assert heard.status == "help" and heard.need == want

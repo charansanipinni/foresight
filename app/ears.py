@@ -68,6 +68,10 @@ def danger(text: str) -> str:
     return next((need for need, words in DANGER if re.search(words, text, re.I)), "")
 
 
+# The AI may name these two only when the words speak of them.
+PROOF = {"water": DANGER[4][1] + r"|\bwet\b|\bsea\b|rain|river|drown|wave|నీళ్ల|నీళ్ళ|నీటి|తడి|మునిగ|ముని|సముద్ర|వాన|వర్షం|వాటర్",
+         "breathing": DANGER[1][1] + r"|chok|oxygen|heart|suffocat|శ్వాస|ఊపిర|ఆస్త్మా|ఆక్సిజన్|దమ్ము|ఉబ్బస|బ్రీత్"}
+
 # A clear call for help counts whatever the AI makes of it.
 CRY = r"\brescue|\bsave (me|us)|\bhelp (me|us)|need (some )?help|send .{0,20}(help|team|people|some ?one|some ?body|boat|ambulance)|కాపాడ|రక్షించ|సహాయం (కావాలి|చేయండి|పంప)|ఎవరినైనా పంప"
 NO_CRY = r"(no|don'?t|do not|didn'?t|not) .{0,12}(need|help|rescue|send)|వద్దు|అక్కర్లే|అవసరం లే"
@@ -305,6 +309,7 @@ ask: a question or remark that is not an answer. who = who or what are you, real
 Then write reply, the words you say back.
 - Speak only {language}. They chose it for this call. If they use or ask for another language, understand it, and say kindly that this call goes on in {language}. {style}
 - Answer what this person actually said. If they asked something, answer it first. If they told you a worry, name that worry back in your own words.
+- If they said several things, answer the newest one, which comes last. A danger anywhere still counts for status and need.
 - 1 or 2 short sentences, at most 25 words together. The first sentence is very short, 2 to 5 words. Sound like a kind person on the phone. No lists, no emoji, no "press 1".
 - Do not repeat a sentence you already said in this call.
 - If their words make no sense in this talk, speech recognition misheard them. Then status is unclear and you say you did not hear that clearly and ask them to say it again. Never answer "I do not know" to words you did not understand.
@@ -431,6 +436,8 @@ async def talk(text: str, asking: str, lang: str, call: str = "", other: str = "
         heard.need = max(heard.need, rules.need, key=lambda n: NEEDS[n][0])
     if heard.need == "labour" and not re.search(DANGER[0][1] + r"|pregnan|deliver|గర్భ|ప్రెగ్న|డెలివరీ|కాన్పు", text, re.I):
         heard.need = "other"  # never guess childbirth from "pain"
+    if heard.need in PROOF and not rules.need and not re.search(PROOF[heard.need], text, re.I):
+        heard.need = "" if len(text.split()) <= 7 else "other"  # nobody said water or breathing: never guess it, ask
     if heard.status != "help":
         heard.need = ""
     elif heard.need == "other" and asking != "need":
