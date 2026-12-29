@@ -800,7 +800,7 @@ async def test_the_call_of_dec_30(tmp_path, monkeypatch):
     v = d.volunteer(h.volunteer)
     await e.accepts(d, v)
     turn = v.turn
-    assert "sending rescue" in h.lines[-1].text
+    assert any("sending rescue" in s.text for s in h.lines[-2:])
     await e.needs(d, h, "other")
     assert v.state == "going" and v.turn == turn and "sending rescue" in h.lines[-1].text
     await e.act(d, h, "please send help", "", ears.Heard(status="help"), "", "", False)
@@ -871,3 +871,26 @@ def test_your_name_is_a_question_and_files_are_fresh():
     from app.main import app
     assert ears.aside("మీ పేరు ఏంటి") == "who" and ears.aside("what is your name") == "who"
     assert TestClient(app).get("/talk.js").headers["cache-control"] == "no-cache"
+
+
+async def test_the_call_ends_by_itself(tmp_path, monkeypatch):
+    e, d = talk_engine(tmp_path, monkeypatch, [])
+    h = next(h for h in d.homes if h.lang == "en" and not h.low and h.line != "none")
+    h.talk, h.armed, h.status, h.asking = True, True, "asking", "self"
+    assert not home_view(d, h)["over"]
+    await e.needs(d, h, "water")
+    assert not home_view(d, h)["over"]  # nobody is coming yet, so stay on the line
+    await e.accepts(d, d.volunteer(h.volunteer))
+    said = [s.text for s in h.lines]
+    assert "as soon as possible" in said[-2] and "not alone" in said[-1]
+    h.asking = ""
+    assert home_view(d, h)["over"]
+    await e.alarm(d, h)
+    assert not home_view(d, h)["over"]
+    await e.safe(d, h, "safe")
+    h.asking = ""
+    assert home_view(d, h)["over"]
+    d2 = e.drills[d.key]
+    h.over, h.supplies, h.asking = False, "", "food"
+    await e.stock(d2, h, ears.food_by_rules("yes we have enough rice water and medicine"))
+    assert home_view(d, h)["over"]

@@ -10,6 +10,7 @@ const GREEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentCo
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15zm6-3.6a1 1 0 0 0-2 0 4 4 0 0 1-8 0 1 1 0 0 0-2 0 6 6 0 0 0 5 5.9V20H9a1 1 0 0 0 0 2h6a1 1 0 0 0 0-2h-2v-2.7a6 6 0 0 0 5-5.9z"/></svg>';
 const KEYS = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="6" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="18" cy="19" r="2"/></g></svg>';
 const memory = `call ${token}`;
+const quick = history.state?.quick;  // came from the one button: no choices, no ringing, straight into the call
 let opened = false, closable = false;
 let view = null, phase = "setup", arm = null, bell = 0, began = 0, tick = 0, mic = false, missed = false, you = "";
 const notice = el("p", "notice"); notice.setAttribute("role", "status");
@@ -100,7 +101,7 @@ function draw() {
   } else {
     const [title, text] = outcome();
     main.replaceChildren(el("h1", "", title), el("p", "big", text));
-    foot.replaceChildren(notice, button("Call Foresight back", view.status === "safe" ? "quiet" : "lamp", again), el("p", "sub", "This was a practice drill with an AI assistant. In a real emergency call 112."));
+    foot.replaceChildren(notice, ...(quick ? [Object.assign(el("a", "quiet", "See the officer's map"), { href: `/officer/${quick.key}` })] : []), button("Call Foresight back", view.status === "safe" ? "quiet" : "lamp", again), el("p", "sub", "This was a practice drill with an AI assistant. In a real emergency call 112."));
   }
 }
 
@@ -132,9 +133,10 @@ function setup() {
       await api("arm", arm); remember();
       const awake = () => navigator.wakeLock?.request("screen").catch(() => {});
       awake(); document.addEventListener("visibilitychange", () => { if (!document.hidden) awake(); });
-      show("waiting"); if (view.status === "alarm") incoming(); else if (view.calls_in) warned(view.calls_in, true);
+      show("waiting"); if (view.status === "alarm") incoming(); else if (view.calls_in) warned(view.calls_in, true); else if (quick && !view.began) await post(`/api/drills/${quick.key}/start`, {});
     } catch (error) { warn(error.message); go.disabled = false; }
   });
+  if (quick && !arm) { lang = quick.lang; main.replaceChildren(el("h1", "", "Calling you"), el("p", "big", "Allow the microphone, then just talk."), el("div", "pulse")); foot.replaceChildren(notice); return go.onclick(); }
   foot.replaceChildren(notice, go, el("p", "sub", "Foresight is an AI. It listens only during the call. Your voice is sent to Sarvam to be understood and is not saved. The officer's screen shows what you say."));
 }
 
@@ -185,6 +187,7 @@ function warned(seconds, loud) {
 function quiet() { clearInterval(bell); bell = 0; }
 function incoming() {
   if (!arm || phase === "call") return;
+  if (quick && !began) { you = ""; ring(); return void setTimeout(accept, 900); }
   quiet(); missed = false; you = ""; ring(); bell = setInterval(ring, 2000); show("ringing");
 }
 async function accept() {
@@ -196,7 +199,12 @@ async function accept() {
   began = Date.now(); show("call"); if (mic) call.start();
   clearInterval(tick);
   const time = () => { const s = Math.floor((Date.now() - began) / 1000), t = $("time"); if (t) t.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-  time(); tick = setInterval(time, 500);
+  let still = 0;  // half seconds without a sound from either side
+  time(); tick = setInterval(() => {
+    time();
+    still = call.player.state === "speaking" || call.player.queue.length || call.talking || call.waiting || call.held.length ? 0 : still + 1;
+    if (view.over && still >= 5 || still >= 100) end();  // all is said, so the call ends by itself
+  }, 500);
   for (let i = 0; i < 20 && phase === "call"; i++) {
     try { await post(`/api/person/${token}/answered`, {}, "POST", 8000); break; }
     catch (error) { if (!["TimeoutError", "AbortError", "TypeError"].includes(error.name)) { warn(error.message); break; } signal(true); await new Promise((done) => setTimeout(done, 1000)); }

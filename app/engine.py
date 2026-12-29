@@ -230,7 +230,7 @@ class Engine:
 
     async def alarm(self, d: Drill, h: Home) -> None:
         h.turn += 1
-        h.status, h.changed, h.asking = Status.ALARM, time.time(), "self"
+        h.status, h.changed, h.asking, h.over = Status.ALARM, time.time(), "self", False
         h.tries += 1
         if h.push:
             self.spawn(self.nudge(h, "Foresight is calling", "AI assistant, practice drill. Tap to answer."))
@@ -765,6 +765,7 @@ class Engine:
         self.release(d, h)
         if line:
             await self.tell(d, h, line)
+            h.over = True
         await self.next_door(d, h)
         await self.finish(d)
 
@@ -806,6 +807,7 @@ class Engine:
         h.asking = ""
         h.turn += 1
         await self.tell(d, h, "safe")
+        h.over = True
         await self.next_door(d, h)
         await self.finish(d)
 
@@ -835,6 +837,12 @@ class Engine:
 
     # ---------- help
 
+    async def close(self, d: Drill, h: Home) -> None:
+        """The last words to somebody in trouble. Then the call ends by itself, so it costs nothing and the phone stays free."""
+        if h.talk and h.armed and not h.over:
+            await self.tell(d, h, "calm")
+            h.over = True
+
     async def needs(self, d: Drill, h: Home, need: str) -> None:
         v = d.volunteer(h.volunteer) if h.volunteer else None
         if v and v.state in ("offered", "going") and h.status is Status.HELP and need in (h.need, "other"):
@@ -842,7 +850,7 @@ class Engine:
             await self.aside(d, h, "eta", "")
             return await self.show(d)
         h.turn += 1
-        h.need, h.asking, h.changed = need, "", time.time()
+        h.need, h.asking, h.over, h.changed = need, "", False, time.time()
         h.status = Status.SILENT if need == "door" else Status.HELP
         why = f" {h.care}." if h.extra and h.care else ""
         self.note(d, f"{h.name}: {NEEDS[need][1].lower()}. Urgency {h.urgency} of 100.{why}", "help" if need != "door" else "silent")
@@ -888,6 +896,8 @@ class Engine:
                 if h.note != "Waiting for a volunteer":
                     h.note = "Waiting for a volunteer"
                     self.note(d, f"No free volunteer can reach {h.name} yet. The officer should call the control room.", "help")
+                    if h.need not in ("door", "silent"):
+                        await self.close(d, h)
                 continue
             await self.offer(d, min(can, key=lambda v: self.minutes(v, h)), h)
 
@@ -930,6 +940,7 @@ class Engine:
                 await self.tell(d, h, "changed", old=old, who=v.name, vehicle=v.vehicle, minutes=v.minutes)
             else:
                 await self.tell(d, h, "coming" if h.need in ("supplies", "medicine") else "rescue", who=v.name, vehicle=v.vehicle, minutes=v.minutes)
+            await self.close(d, h)
         if not v.armed:
             self.later(v, (24 + v.minutes * 2) * self.PACE, self.reaches, d, v)
         await self.show(d)
@@ -1025,7 +1036,7 @@ def officer_view(d: Drill) -> dict:
 
 def home_view(d: Drill, h: Home) -> dict:
     v = d.volunteer(h.volunteer) if h.volunteer else None
-    return {"name": h.name, "lang": h.lang, "line": h.line, "status": h.status, "asking": h.asking, "place": d.place,
+    return {"name": h.name, "lang": h.lang, "line": h.line, "status": h.status, "asking": h.asking, "over": h.over and not h.asking, "place": d.place,
             "began": bool(d.began), "calls_in": max(0, d.calls_at - time.time()) if d.calls_at else 0, "voice": sarvam.enabled(), "family": h.family.split(",")[0], "talk": h.talk, "changed": h.changed, "last": h.lines[-1].model_dump() if h.lines else None,
             "coming": {"name": v.name, "vehicle": v.vehicle, "minutes": v.minutes, "state": v.state}
             if v and v.state in ("going", "there") else None}

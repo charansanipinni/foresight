@@ -348,3 +348,5 @@ dialog h3 { margin: 18px 0 4px; font-size: 1.1rem; } .trust { display: grid; gri
 }
 .phone .pulse { animation: none; box-shadow: none; position: relative; } .pulse::before, .pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid #ffc36a; animation: ring-out 2s ease-out infinite; } .pulse::after { animation-delay: 1s; } @keyframes ring-out { from { opacity: .8; } to { transform: scale(1.75); opacity: 0; } }
 .invite a.lamp { color: #241603; margin-block: 6px; }
+.ring-now { display: grid; gap: 14px; margin-top: 22px; } .ring-now .lamp { min-height: 72px; width: 100%; } details { margin-top: 18px; } summary { cursor: pointer; min-height: 44px; } details .quiet { margin-top: 10px; }
+#foot > .lamp + .quiet, #foot > .quiet + .lamp, #foot > .quiet + .quiet { margin-top: 10px; }

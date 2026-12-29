@@ -88,6 +88,7 @@ class Home(BaseModel):
     turn: int = 0            # goes up at every event, so an old timer knows it is late
     armed: bool = False      # somebody is really holding this phone
     real: bool = False       # it was a real phone in this check, also while its signal is gone. The script never answers for it
+    over: bool = False       # everything is said: the call may end by itself
     talk: bool = False       # a spoken call: natural questions, no "press 1"
     push: dict = {}          # this phone agreed to ring while its page is closed
     player: str = ""         # the first name of the friend playing this home

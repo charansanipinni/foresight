@@ -140,6 +140,14 @@ async def new_drill(request: Request):
     return {"key": engine.create().key}
 
 
+@app.post("/api/quick")
+async def quick(request: Request):
+    """One button: a new drill, and a home in it for whoever pressed. The page starts the call when it is ready."""
+    d = engine.drills[(await new_drill(request))["key"]]
+    h = next(h for h in d.homes if h.name == "Fatima")
+    return {"key": d.key, "token": h.token}
+
+
 def room() -> str:
     """Four digits friends type. The same every time, whichever drill is open."""
     return limits.kept("room", lambda: f"{secrets.randbelow(9000) + 1000}")

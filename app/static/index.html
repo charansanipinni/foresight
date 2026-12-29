@@ -15,7 +15,7 @@
 <script type="module" src="/index.js"></script>
 </head>
 <body>
-<header class="top"><a class="logo" href="/">Foresight</a><nav><a href="#call">One call</a><a href="#silence">No answer</a><a href="#areas">Areas</a><a href="#officer">The officer</a></nav><button class="lamp small" data-start>Start the drill</button></header>
+<header class="top"><a class="logo" href="/">Foresight</a><nav><a href="#call">One call</a><a href="#silence">No answer</a><a href="#areas">Areas</a><a href="#officer">The officer</a></nav><a class="lamp small" href="/play">Talk to Foresight</a></header>
 
 <section class="hero" id="drill">
   <div class="stage" id="stage">
@@ -24,7 +24,7 @@
     <div class="words" id="words">
       <h1>Safe ah?</h1>
       <p>Before a cyclone, Foresight calls every home and asks this one question, in Telugu or English. If the answer is no, or nobody answers, it finds a person to go.</p>
-      <div class="row"><button class="lamp" data-start>Start the drill</button><a class="quiet" href="/play">Talk to it live</a></div>
+      <div class="row"><a class="lamp" href="/play">Talk to Foresight</a><button class="quiet" data-start>Watch a sample</button></div>
     </div>
     <p class="lit-line" id="lit-line">A window lights only when a person says yes.</p>
     <div class="hud" id="hud" hidden>
@@ -110,10 +110,10 @@
 
 <section class="end">
   <h2>Twelve homes. One storm.<br>See if every light comes on.</h2>
-  <button class="lamp" data-start>Start the drill</button>
+  <a class="lamp" href="/play">Talk to Foresight</a>
 </section>
 </main>
-<div class="dock" id="dock"><button class="lamp" data-start>Start the drill</button><a class="quiet" href="/play">Let it call me</a></div>
+<div class="dock" id="dock"><a class="lamp" href="/play">Talk to Foresight</a></div>
 <footer><p>Foresight runs practice drills today, with sample homes and people. In a real emergency call 112.</p><p id="credits">The colony, the people and the car are AI-generated pictures, not real events or real victims. The storm is a real photograph from orbit, from Pexels, shown as an example.</p><p><a href="http://localhost:8010">Team only: open the officer screen on this laptop</a></p></footer>
 </body>
 </html>
