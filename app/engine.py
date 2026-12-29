@@ -328,7 +328,7 @@ class Engine:
         if ask == "eta":
             v = d.volunteer(h.volunteer) if h.volunteer else None
             if v and v.state == "going":
-                return await self.tell(d, h, "coming", who=v.name, vehicle=v.vehicle, minutes=v.minutes)
+                return await self.tell(d, h, "coming" if h.need in ("supplies", "medicine") else "rescue", who=v.name, vehicle=v.vehicle, minutes=v.minutes)
             ask = "finding" if h.need else "other"
         if ask == "other":
             self.note(d, f"{h.name} asks: “{text}”", "stay")
@@ -589,6 +589,11 @@ class Engine:
         if h.lang == "te" and not key and text and not said.english:
             self.spawn(self.translate(d, h, said))
         if h.talk and not key and text:
+            v = d.volunteer(h.volunteer) if h.volunteer else None
+            if v and v.state in ("going", "there") and not heard.need and ears.who_comes(text):
+                self.reply.pop(h.token, None)
+                await self.tell(d, h, "comer", who=v.name)
+                return await self.show(d)
             if not other and (heard.near or h.asking == "which"):
                 return await self.next_home(d, h, heard)
             settled = not h.asking or h.asking == "reached"
@@ -624,6 +629,7 @@ class Engine:
             else:
                 h.asking, h.status = "need", Status.HELP
                 h.changed = time.time()
+                self.reply.pop(h.token, None)  # the ready line says at once that help is being arranged
                 await self.ask(d, h, "need")
         elif heard.status == "safe" and heard.doubt:
             h.asking = "sure"
@@ -808,6 +814,11 @@ class Engine:
     # ---------- help
 
     async def needs(self, d: Drill, h: Home, need: str) -> None:
+        v = d.volunteer(h.volunteer) if h.volunteer else None
+        if v and v.state in ("offered", "going") and h.status is Status.HELP and need in (h.need, "other"):
+            h.asking = ""  # said again: the same help stays on its way
+            await self.aside(d, h, "eta", "")
+            return await self.show(d)
         h.turn += 1
         h.need, h.asking, h.changed = need, "", time.time()
         h.status = Status.SILENT if need == "door" else Status.HELP
@@ -896,7 +907,7 @@ class Engine:
             if old:
                 await self.tell(d, h, "changed", old=old, who=v.name, vehicle=v.vehicle, minutes=v.minutes)
             else:
-                await self.tell(d, h, "coming", who=v.name, vehicle=v.vehicle, minutes=v.minutes)
+                await self.tell(d, h, "coming" if h.need in ("supplies", "medicine") else "rescue", who=v.name, vehicle=v.vehicle, minutes=v.minutes)
         if not v.armed:
             self.later(v, (24 + v.minutes * 2) * self.PACE, self.reaches, d, v)
         await self.show(d)

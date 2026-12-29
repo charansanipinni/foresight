@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from app import desk, ears
+from app import desk, ears, lines
 from app.engine import Engine, family_view, home_view, volunteer_view
 from app.hub import Hub
 from app.world import Status
@@ -763,3 +763,50 @@ async def test_the_neighbours_closed_door_is_not_the_callers_emergency(tmp_path,
     await e.says(d, h, "పక్కింటి ముసలాయన తలుపు తీయట్లేదు, మేము బాగానే ఉన్నాం")
     assert h.asking == "which" and not h.need and "అయ్యో" not in h.lines[-1].text
     assert ears.food_by_rules("I bought groceries yesterday but my father's sugar tablets are over").lacks == "medicine"
+
+
+@pytest.mark.parametrize("need,lang,words", [("water", "en", "sending rescue"), ("water", "te", "సహాయ బృందాన్ని"), ("supplies", "en", "is coming by")])
+async def test_rescue_is_said_only_when_somebody_is_really_coming(tmp_path, monkeypatch, need, lang, words):
+    e, d = talk_engine(tmp_path, monkeypatch, [])
+    h = d.homes[0]
+    h.lang, h.status, h.need = lang, "help", need
+    said = []
+
+    async def tell(d, person, key, **parts):
+        if person is h:
+            said.append(lines.line(key, lang, **parts))
+    monkeypatch.setattr(e, "tell", tell)
+    for v in d.volunteers:
+        v.state = "gone"
+    await e.dispatch(d)
+    assert not said
+    v = d.volunteers[0]
+    v.state, v.home, v.minutes, h.volunteer = "offered", h.number, 4, v.number
+    await e.accepts(d, v)
+    assert words in said[-1] and ("rescue" in said[-1]) == (need == "water" and lang == "en")
+
+
+async def test_the_call_of_dec_30(tmp_path, monkeypatch):
+    """Charan's own call: not safe, a weak house, asked again, and who is Sita."""
+    e, d = talk_engine(tmp_path, monkeypatch, [{"status": "help", "reply": "I am sorry. What is the trouble?"}])
+    h = next(h for h in d.homes if h.lang == "en" and not h.low and h.line != "none")
+    h.talk, h.status, h.asking = True, "asking", "self"
+    await e.says(d, h, "I'm not safe at home.")
+    assert "arranging help" in h.lines[-1].text and h.asking == "need"
+    await e.needs(d, h, "other")
+    assert "asked for help" not in h.lines[-1].text
+    v = d.volunteer(h.volunteer)
+    await e.accepts(d, v)
+    turn = v.turn
+    assert "sending rescue" in h.lines[-1].text
+    await e.needs(d, h, "other")
+    assert v.state == "going" and v.turn == turn and "sending rescue" in h.lines[-1].text
+    from app.engine import Said
+    h.lines.append(Said(who=h.name, text="x"))
+    await e.act(d, h, f"Who is {v.name}?", "", ears.Heard(status="help", ask="other"), "", "", False)
+    assert h.lines[-1].text == f"{v.name} is the volunteer who is coming to help you."
+    assert ears.who_comes("సీత ఎవరు?") and not ears.who_comes("మీరు ఎవరు?") and not ears.who_comes("Who are you?")
+    before = len(h.lines)
+    h.status, h.need = Status.SAFE, ""
+    await e.act(d, h, "Uh-huh.", "", ears.Heard(), "", "", False)
+    assert len(h.lines) == before

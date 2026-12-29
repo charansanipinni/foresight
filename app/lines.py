@@ -40,6 +40,9 @@ LINES = {
              "I understand: {need}. I'm finding the nearest volunteer now. Stay calm, I'm here."),
     "coming": ("{who} {vehicle} లో వస్తున్నారు, సుమారు {minutes} నిమిషాలు. వీలైతే తలుపు గడి తీసి ఉంచండి.",
                "{who} is coming by {vehicle}, about {minutes} minutes. If you can, keep the door unlocked."),
+    "rescue": ("మీ కోసం సహాయ బృందాన్ని పంపించాం. {who} {vehicle} లో వస్తున్నారు, సుమారు {minutes} నిమిషాలు. వీలైతే తలుపు గడి తీసి ఉంచండి.",
+               "We are sending rescue to you now. {who} is coming by {vehicle}, about {minutes} minutes. If you can, keep the door unlocked."),
+    "comer": ("{who} మీ దగ్గరికి సహాయానికి వస్తున్న వాలంటీర్.", "{who} is the volunteer who is coming to help you."),
     "changed": ("{old} రాలేకపోతున్నారు. కంగారు పడకండి, {who} {vehicle} లో వస్తున్నారు, సుమారు {minutes} నిమిషాలు.",
                 "{old} can't make it. Don't worry, {who} is coming by {vehicle}, about {minutes} minutes."),
     "neighbour": ("ఇంకో చిన్న సహాయం. మీ పక్కింటి {other} గారి నుంచి సమాధానం లేదు. వాళ్ళు సేఫ్ ఆ? సేఫ్ అయితే ఒకటి, సహాయం కావాలంటే రెండు, తెలియకపోతే మూడు. మీకు సేఫ్ అయితేనే చూడండి.",
@@ -63,7 +66,7 @@ TALK = {
     "again": ("{name} గారు, వినిపిస్తోందా? మీరు సేఫ్ ఆ?", "{name}, can you hear me? Are you safe?"),
     "unclear": ("సారీ, సరిగ్గా వినిపించలేదు. ఇంకోసారి చెప్తారా?", "Sorry, I didn't catch that. Could you say it once more?"),
     "sure": ("ఒక్క నిమిషం, సరిచూసుకుంటా. మీకు ఇప్పుడు సహాయం కావాలా?", "Just let me make sure. Do you need help right now?"),
-    "need": ("సరే, నేను లైన్ లోనే ఉన్నాను. ఏమైంది, చెప్పండి?", "Okay, I'm staying on the line. Tell me, what happened?"),
+    "need": ("మీ కోసం సహాయం ఏర్పాటు చేస్తున్నాను. ఏమైంది, చెప్పండి?", "I'm arranging help for you now. Tell me, what happened?"),
     "move": ("మంచిది. కానీ ఈ రాత్రి మీ ఇంటి దాకా సముద్రం నీళ్ళు రావచ్చు. స్కూల్ షెల్టర్ కి వస్తారా?",
              "Good. But sea water may reach your house tonight. Will you come to the school shelter?"),
     "why": ("సరే, మిమ్మల్ని ఎవరూ బలవంతం చేయరు. కానీ ఏం ఆపుతోందో చెప్తారా?", "That's okay, nobody will force you. But can you tell me what is stopping you?"),
@@ -137,7 +140,7 @@ def fixed(lang: str) -> list[str]:
     every = {**ASIDES, **LINES, **TALK}
     first = ["safe", "need", "move", "go_now", "why", "unclear", "sure", "stay", "who", "other", "here", "bye", "finding", "wait"]
     keys = [*first, *(k for k in every if k not in first and k not in ("go", "moment"))]
-    help_ = [line("help", lang, True, need=n) for n in ("breathing", "labour", "trapped", "water", "walk", "hurt", "medicine", "supplies", "other")]
+    help_ = [line("help", lang, True, need=n) for n in ("breathing", "labour", "trapped", "water", "walk", "hurt", "medicine", "supplies")]
     return [*help_[:1], *(every[k][0 if lang == "te" else 1] for k in keys if "{" not in every[k][1]), *(x[0 if lang == "te" else 1] for x in (*AFTER.values(), *BACK.values())), *help_[1:]]
 
 
@@ -150,6 +153,8 @@ def line(key: str, lang: str, talk: bool = False, after: bool = False, **parts) 
         parts["answer"] = parts["answer"][lang]
     if "vehicle" in parts:
         parts["vehicle"] = VEHICLES[parts["vehicle"]][0 if te else 1]
+    if key == "help" and talk and parts.get("need") == "other":
+        return AFTER["help"][0 if te else 1]
     if "need" in parts:
         from app.world import NEEDS
         need = parts["need"]

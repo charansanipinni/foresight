@@ -35,7 +35,7 @@ WHY = [
 
 
 # What people say in the middle of a call that is not an answer.
-ACK = r"^\W*((ok(ay)?|sare|hmm+|haa?n?|yes|thank(s| you)( so much)?|thanks andi|సరే|సరేనండి|సరే అండి|అలాగే|థాంక్స్|థాంక్యూ|హా|ఆ|ఊ)\W*)+$"
+ACK = r"^\W*((uh[- ]?huh|mm+[- ]?hmm+|ok(ay)?|sare|hmm+|haa?n?|yes|thank(s| you)( so much)?|thanks andi|సరే|సరేనండి|సరే అండి|అలాగే|థాంక్స్|థాంక్యూ|హా|ఆ|ఊ)\W*)+$"
 ASKS = [
     ("who", r"who (are|is) (you|this|speaking|calling|talking)|your name|are you (a )?(real|human|robot|ai|machine)|ఎవరు మీరు|మీరు ఎవరు|ఎవరండి|ఎవరండీ|ఎవరు మాట్లాడ|ఎవరు (ఫోన్|కాల్)|మనిషేనా|మనిషివా|రోబో|evaru"),
     ("real", r"(is|really) .*(drill|real|cyclone coming)|నిజంగా|నిజమేనా|nijama"),
@@ -177,6 +177,11 @@ async def english(text: str) -> str:
 
 LATER = r"(will|when).*(current|power|electricity)|(current|power|కరెంట్|పవర్).*(పోతుంద|వస్తుంద|ఎప్పుడు)|(buffalo|cow|goat|cattle|గేదె|ఆవు|మేక|పశువు).*(what|how|ఏం చే|ఏమి చే|ఎలా)|(what|how).*(buffalo|cow|goat|cattle)"
 INSIDE = r"\b(stay|remain|wait)\b.*(inside|indoors|home|house|there)|don'?t (go|leave|come out)|(ఇంట్లోనే|లోపలే|అక్కడే) (ఉండ|వుండ)|బయట(కు|కి)? (రాక|వెళ్ళక|వెళ్లక)"
+
+
+def who_comes(text: str) -> bool:
+    """"Who is Sita?" while a volunteer is on the way. "Who are you?" is about Foresight."""
+    return len(text.split()) <= 6 and bool(re.search(r"\bwho\b|ఎవరు|\bevaru\b", text, re.I)) and not re.search(ASKS[0][1].removesuffix("|evaru"), text, re.I)
 
 
 def aside(text: str) -> str:
