@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15162f">
+<title>Foresight officer</title>
+<meta name="description" content="Foresight asks every home one question before a cyclone, by voice or keypad, and finds a volunteer for whoever needs help.">
+<link rel="icon" href="/icon.svg"><link rel="manifest" href="/app.webmanifest">
+<link rel="preload" href="/fonts/latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/officer.js"></script>
+</head>
+<body class="office">
+<section class="scene" id="scene">
+  <div class="top"><a class="logo" href="/">Foresight<b>?</b></a><span class="where" id="where"></span>
+    <button class="quiet" id="join">Connect phones</button><button class="quiet" id="drop" hidden>Break down a vehicle</button><button class="quiet" id="net" hidden>Cut the network</button><label class="gap" id="gap" hidden><span>Call after</span><select id="gap-s" aria-label="Time between the warning and the calls"><option value="60">1 minute</option><option value="30">30 seconds</option><option value="10">10 seconds</option><option value="0">no warning</option></select></label><button class="lamp" id="start" hidden>Start the check</button></div>
+  <div class="tally" id="tally" role="status"></div>
+  <div class="outage" id="outage" role="alert" hidden><b>The phone network may be down</b><span id="outage-text"></span></div>
+  <div class="said-now" id="said" aria-live="polite"></div>
+</section>
+<aside class="side" id="side">
+  <form class="ask-box" id="ask-form">
+    <label for="question">Ask Foresight</label>
+    <div class="ask-row"><input id="question" maxlength="200" autocomplete="off" placeholder="Who is still stuck?"><button type="button" class="mic" id="mic" aria-label="Ask by voice" hidden><svg viewBox="0 0 24 24" width="24" aria-hidden="true"><path fill="currentColor" d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15zm6-3.6a1 1 0 0 0-2 0 4 4 0 0 1-8 0 1 1 0 0 0-2 0 6 6 0 0 0 5 5.9V20H9a1 1 0 0 0 0 2h6a1 1 0 0 0 0-2h-2v-2.7a6 6 0 0 0 5-5.9z"/></svg></button><button class="go">Ask</button></div>
+    <div class="ask-foot" id="ask-foot"><button type="button" data-ask="Who is still stuck?">Who is still stuck?</button><button type="button" data-ask="Who is not leaving, and why?">Who is not leaving?</button><button type="button" id="ask-lang" hidden>Mic: English</button></div>
+    <p class="reply" id="reply" aria-live="polite" hidden></p>
+  </form>
+  <h2 id="help-title">Needs help first</h2><div id="help"></div>
+  <div id="stay-box" hidden><h2>Staying home, waiting for your answer</h2><div id="staying"></div></div>
+  <h2 id="ask-title">Still asking</h2><div id="asking"></div>
+  <h2>Volunteers</h2><ul class="crew" id="crew"></ul>
+  <h2>What happened</h2><ul class="log" id="log"></ul>
+  <h2>This drill</h2><div class="act" style="display:flex;gap:10px;flex-wrap:wrap"><button class="plain" id="print">Print the list</button><button class="plain warn" id="delete">Delete this drill</button></div>
+  <p class="none" style="margin-top:16px">Sample people in a sample colony. In a real emergency call 112.</p>
+</aside>
+<dialog id="card"></dialog>
+<div class="sheet" id="sheet"></div>
+</body>
+</html>
