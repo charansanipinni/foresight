@@ -523,6 +523,14 @@ async def live(socket: WebSocket, kind: str, key: str):
 PAGES = {"officer": "officer.html", "home": "home.html", "keypad": "keypad.html", "volunteer": "volunteer.html", "family": "family.html", "join": "join.html", "call": "call.html", "register": "register.html"}
 
 
+@app.middleware("http")
+async def fresh(request: Request, go):
+    """A phone always asks whether a file has changed, so it never runs an older version of the call."""
+    response = await go(request)
+    response.headers.setdefault("Cache-Control", "no-cache")
+    return response
+
+
 @app.get("/play")
 async def play():
     return FileResponse(STATIC / "play.html")

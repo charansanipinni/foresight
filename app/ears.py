@@ -37,7 +37,7 @@ WHY = [
 # What people say in the middle of a call that is not an answer.
 ACK = r"^\W*((uh[- ]?huh|mm+[- ]?hmm+|ok(ay)?|sare|hmm+|haa?n?|yes|thank(s| you)( so much)?|thanks andi|సరే|సరేనండి|సరే అండి|అలాగే|థాంక్స్|థాంక్యూ|హా|ఆ|ఊ)\W*)+$"
 ASKS = [
-    ("who", r"who (are|is) (you|this|speaking|calling|talking)|your name|are you (a )?(real|human|robot|ai|machine)|ఎవరు మీరు|మీరు ఎవరు|ఎవరండి|ఎవరండీ|ఎవరు మాట్లాడ|ఎవరు (ఫోన్|కాల్)|మనిషేనా|మనిషివా|రోబో|evaru"),
+    ("who", r"who (are|is) (you|this|speaking|calling|talking)|your name|(మీ|నీ) పేరు|are you (a )?(real|human|robot|ai|machine)|ఎవరు మీరు|మీరు ఎవరు|ఎవరండి|ఎవరండీ|ఎవరు మాట్లాడ|ఎవరు (ఫోన్|కాల్)|మనిషేనా|మనిషివా|రోబో|evaru"),
     ("real", r"(is|really) .*(drill|real|cyclone coming)|నిజంగా|నిజమేనా|nijama"),
     ("pack", r"what .*(bring|take|pack|carry)|ఏం తీసుకు|ఏమి తీసుకు|em teesuku"),
     ("where", r"where .*(shelter|school|go)|షెల్టర్ ఎక్కడ|ఎక్కడికి|ekkad"),

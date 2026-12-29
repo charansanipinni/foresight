@@ -861,3 +861,11 @@ async def test_the_ai_never_guesses_the_trouble(monkeypatch, text, need, want):
     monkeypatch.setattr(sarvam, "think", think)
     heard = await ears.talk(text, "self", "en")
     assert heard.status == "help" and heard.need == want
+
+
+def test_your_name_is_a_question_and_files_are_fresh():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    assert ears.aside("మీ పేరు ఏంటి") == "who" and ears.aside("what is your name") == "who"
+    assert TestClient(app).get("/talk.js").headers["cache-control"] == "no-cache"
