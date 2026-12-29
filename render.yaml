@@ -7,7 +7,8 @@ services:
     region: singapore
     branch: main
     autoDeploy: false
-    buildCommand: pip install -r requirements.txt && mkdir -p voices && (cp recorded/*.mp3 voices/ || true)
+    buildCommand: >-
+      pip install -r requirements.txt && mkdir -p voices && (curl -fsSL --retry 3 https://laptop-h1srrgop.tail8c9e58.ts.net/voices.zip -o v.zip && python -m zipfile -e v.zip voices || echo "no recorded lines")
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     envVars:
