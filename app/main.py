@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import desk, ears, limits, lines, sarvam, small, tunnel, voice
+from app import desk, ears, limits, lines, push, sarvam, small, tunnel, voice
 from app.config import settings
 from app.engine import CARE, Engine, family_view, home_view, officer_view, volunteer_view
 from app.hub import Hub
@@ -58,6 +58,15 @@ class Arm(BaseModel):
     lang: Literal["te", "en"] = "te"
     talk: bool = False   # a spoken call, not a keypad
     player: str = Field(default="", max_length=20)
+
+
+class Phone(BaseModel):
+    endpoint: str = Field(max_length=1000)
+    keys: dict[Literal["p256dh", "auth"], str]
+
+
+class Again(BaseModel):
+    after: int = Field(default=0, ge=0, le=60)
 
 
 class Answer(BaseModel):
@@ -318,11 +327,32 @@ async def call(key: str, number: int):
 
 
 @app.post("/api/person/{token}/call")
-async def call_back(token: str):
+async def call_back(token: str, body: Again | None = None):
     d, p = person(token)
     if not isinstance(p, Home):
         raise HTTPException(404)
-    await engine.ring_again(d, p)
+    if not body or not body.after:
+        return await engine.ring_again(d, p)
+
+    async def soon():  # time to close the page first
+        await asyncio.sleep(body.after)
+        if engine.drills.get(d.key) is d:
+            p.real = True
+            await engine.ring_again(d, p)
+    engine.spawn(soon())
+
+
+@app.get("/api/push")
+async def push_key():
+    return {"key": push.public_key()}
+
+
+@app.post("/api/person/{token}/push")
+async def push_on(token: str, body: Phone):
+    p = person(token)[1]
+    if not isinstance(p, Home) or not push.allowed(body.endpoint) or len(str(body.keys)) > 400:
+        raise HTTPException(422, "This browser can't ring while the page is closed.")
+    p.push, p.real = body.model_dump(), True
 
 
 @app.post("/api/person/{token}/report")

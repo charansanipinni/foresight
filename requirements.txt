@@ -5,3 +5,4 @@ pydantic-settings==2.16.4
 sarvamai==0.1.52
 segno
 httpx
+pywebpush

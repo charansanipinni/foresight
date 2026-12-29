@@ -9,6 +9,8 @@ const VEHICLE = { car: "by car", auto: "by auto", bike: "by bike", boat: "by boa
 const GREEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.5 3.5l3 4.5-2 2.5c1 2.5 3 4.5 5.5 5.5l2.5-2 4.5 3c0 2.5-2 4-4 4C9.5 20.5 3.5 14 3 7.5c0-2 1.5-4 3.5-4z"/></svg>';
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15zm6-3.6a1 1 0 0 0-2 0 4 4 0 0 1-8 0 1 1 0 0 0-2 0 6 6 0 0 0 5 5.9V20H9a1 1 0 0 0 0 2h6a1 1 0 0 0 0-2h-2v-2.7a6 6 0 0 0 5-5.9z"/></svg>';
 const KEYS = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="6" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="18" cy="19" r="2"/></g></svg>';
+const memory = `call ${token}`;
+let opened = false, closable = false;
 let view = null, phase = "setup", arm = null, bell = 0, began = 0, tick = 0, mic = false, missed = false, you = "";
 const notice = el("p", "notice"); notice.setAttribute("role", "status");
 const warn = (text) => { notice.textContent = text; };
@@ -74,8 +76,13 @@ function draw() {
     return;
   }
   if (phase === "waiting") {
-    main.replaceChildren(el("h1", "", missed ? "You missed the call" : "Keep this page open"), el("p", "big", missed ? "Foresight calls three times. After that it asks the neighbours you named." : "Your phone will ring when the officer starts the check. Trying it alone? Tap Call me now."), el("p", "sub", `You are ${view.name}. Turn your volume up.`));
-    foot.replaceChildren(notice, ...(view.status !== "alarm" && !missed ? [button("Call me now", view.began ? "lamp" : "quiet", again)] : []));
+    main.replaceChildren(el("h1", "", missed ? "You missed the call" : closable ? "Ready for your call" : "Keep this page open"), el("p", "big", missed ? "Foresight calls three times. After that it asks the neighbours you named." : "Your phone will ring when the officer starts the check. Trying it alone? Tap Call me now."), el("p", "sub", `You are ${view.name}. Turn your volume up.`));
+    const quietNow = view.status !== "alarm";
+    if (closable) main.append(el("p", "sub", "You can close this page now. A call notification will come to this phone."));
+    foot.replaceChildren(notice, ...(quietNow && !closable && canRingClosed ? [button("Ring me even when this page is closed", "lamp", ringClosed)] : []),
+      ...(quietNow && closable ? [button("Call me in 20 seconds, I'm closing the page", "lamp", async () => { try { await api("call", { after: 20 }); warn("Close the page now. Your phone will ring in 20 seconds."); } catch (error) { warn(error.message); } })] : []),
+      ...(quietNow && !missed ? [button("Call me now", view.began && !canRingClosed ? "lamp" : "quiet", again)] : []));
+    const last = foot.lastElementChild; if (last?.className === "quiet" && last.previousElementSibling?.className === "lamp") last.style.marginTop = "16px";
   } else if (phase === "ringing") {
     main.replaceChildren(el("p", "caller-kind", "AI assistant, practice drill"), el("h1", "", "Foresight is calling"), el("div", "pulse"));
     foot.replaceChildren(notice, (() => { const box = el("div", "ring-row"); box.append(button("Decline", "hang", () => { quiet(); missed = true; show("waiting"); }, GREEN), button("Accept", "take", accept, GREEN)); return box; })());
@@ -121,13 +128,38 @@ function setup() {
     try { await call.open(); mic = view.voice; if (!mic) warn("Listening is off on this computer. Use the keys."); } catch (error) { mic = false; warn(error.message); }
     try {
       arm = { lang, talk: mic, player: name.value.trim() };
-      await api("arm", arm);
+      opened = true;
+      await api("arm", arm); remember();
       const awake = () => navigator.wakeLock?.request("screen").catch(() => {});
       awake(); document.addEventListener("visibilitychange", () => { if (!document.hidden) awake(); });
       show("waiting"); if (view.status === "alarm") incoming(); else if (view.calls_in) warned(view.calls_in, true);
     } catch (error) { warn(error.message); go.disabled = false; }
   });
   foot.replaceChildren(notice, go, el("p", "sub", "Foresight is an AI. It listens only during the call. Your voice is sent to Sarvam to be understood and is not saved. The officer's screen shows what you say."));
+}
+
+/* Ringing while the page is closed: a notification from the browser. Tapping it opens this page, already set up. */
+const canRingClosed = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const remember = () => { try { localStorage.setItem(memory, JSON.stringify({ arm, closable })); } catch { /* private window */ } };
+async function ringClosed(e) {
+  const b = e.currentTarget; b.disabled = true; warn("");
+  try {
+    if (await Notification.requestPermission() !== "granted") throw new Error("Notifications are blocked. Allow them for this site in the browser's settings, or keep this page open.");
+    const worker = await navigator.serviceWorker.register("/sw.js"); await navigator.serviceWorker.ready;
+    const { key } = await (await fetch("/api/push")).json();
+    const bytes = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    const { endpoint, keys } = (await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes })).toJSON();
+    await api("push", { endpoint, keys });
+    closable = true; remember(); draw();
+  } catch (error) { warn(error.message); b.disabled = false; }
+}
+async function comeBack() {  // opened again, for example from the notification
+  let last = null; try { last = JSON.parse(localStorage.getItem(memory)); } catch { /* start fresh */ }
+  if (!last?.arm) return false;
+  ({ arm, closable } = last); mic = arm.talk;
+  show("waiting");
+  try { await api("arm", arm); } catch (error) { warn(error.message); }
+  return true;
 }
 
 function captions() {
@@ -156,7 +188,12 @@ function incoming() {
   quiet(); missed = false; you = ""; ring(); bell = setInterval(ring, 2000); show("ringing");
 }
 async function accept() {
-  quiet(); warn(""); began = Date.now(); show("call"); if (mic) call.start();
+  quiet(); warn("");
+  if (!opened) {  // this page was opened by the notification, so sound and microphone start with this tap
+    opened = true; wake();
+    try { await call.open(); mic = view.voice; } catch (error) { mic = false; warn(error.message); }
+  }
+  began = Date.now(); show("call"); if (mic) call.start();
   clearInterval(tick);
   const time = () => { const s = Math.floor((Date.now() - began) / 1000), t = $("time"); if (t) t.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   time(); tick = setInterval(time, 500);
@@ -205,7 +242,7 @@ async function hold(message) {
 const socket = connect("person", token, {
   onState(state) {
     const before = view; view = state;
-    if (!before) return draw();
+    if (!before) { comeBack().then((yes) => { if (!yes) draw(); }); return; }
     if (phase === "ringing" && state.status !== "alarm" && state.status !== "asking") { quiet(); missed = true; show("waiting"); }
     else if (phase === "waiting" && JSON.stringify([before.status, before.began]) !== JSON.stringify([state.status, state.began])) draw();
     else if (phase === "ended") show("ended");

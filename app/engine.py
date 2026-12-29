@@ -18,7 +18,7 @@ import time
 
 from pydantic import ValidationError
 
-from app import ears, lines, sarvam, voice
+from app import ears, lines, push, sarvam, voice
 from app.sarvam import ProviderError
 from app.world import NEEDS, REASONS, SCRIPT, SPEED, Drill, Home, Line, Said, Status, Volunteer, colony
 
@@ -34,10 +34,12 @@ TO_SHELTER = {"walk", "ride", "route", "water"}  # needs that end at the shelter
 class Engine:
     # Seconds. Tests make them short.
     RING = 14        # how long one call rings
+    RING_CLOSED = 28 # longer when the page is closed: they must see the notification and open it
     CALLS = 3        # calls before silence counts as a sign of trouble
     MANY = 4         # this many phones silent together, and at least a third: the network is probably down
     REPLY = 16       # how long to wait for an answer after a question
     WALK = 120       # how long before somebody who left is asked if they reached the shelter
+    BREATH = 1.6     # how long to wait for the rest of an unfinished sentence
     READ = 1 / 14    # time to hear one letter of the question
     PACE = 1.0       # speed of the scripted people
 
@@ -59,6 +61,8 @@ class Engine:
         self.offers: dict[str, list[str]] = {}  # lines it may fetch
         self.reply: dict[str, list[str]] = {}  # the AI's answer to what was just said, by person
         self.waiting: dict[str, ears.Heard] = {}  # what a caller said about themselves, while we ask about a neighbour
+        self.half: dict[str, tuple[str, float]] = {}   # words not answered yet, because the caller went on speaking
+        self.about: dict[str, tuple[int, float]] = {}  # the neighbour a caller was asked about a moment ago
         self.first: dict[str, list[str]] = {}  # an answer to say before the next line, by person
 
     # ---------- small helpers
@@ -183,7 +187,7 @@ class Engine:
             h.turn += 1
             for field in ("status", "need", "note", "asking", "tries", "unclear", "volunteer", "reason", "words", "final", "sheltered", "asked"):
                 setattr(h, field, getattr(new, field))
-            h.lines, h.script, h.real = [], new.script, h.armed
+            h.lines, h.script, h.real = [], new.script, h.armed or bool(h.push)
         for v, new in zip(d.volunteers, fresh.volunteers):
             v.turn += 1
             v.x, v.y, v.state, v.home, v.refused = new.x, new.y, "free", 0, []
@@ -195,6 +199,8 @@ class Engine:
         for h in d.homes:
             if h.armed:
                 await self.hub.send(h.token, {"type": "warning", "seconds": gap})
+            if h.push:
+                self.spawn(self.nudge(h, "Practice drill: cyclone tonight", f"Foresight will call you in {round(gap)} seconds. Not a government alert.", 1))
         await self.show(d)
 
         async def wait():
@@ -219,15 +225,27 @@ class Engine:
         h.turn += 1
         h.status, h.changed, h.asking = Status.ALARM, time.time(), "self"
         h.tries += 1
+        if h.push:
+            self.spawn(self.nudge(h, "Foresight is calling", "AI assistant, practice drill. Tap to answer."))
         if h.armed:
             await self.hub.send(h.token, {"type": "alarm"})
-            self.later(h, self.RING, self.no_answer, d, h)
-        elif h.real:  # the signal is gone: let it ring as long as any phone, it may come back
-            self.later(h, self.RING, self.no_answer, d, h)
+        if h.armed or h.real:  # also when the signal is gone: let it ring as long as any phone, it may come back
+            self.later(h, self.RING_CLOSED if h.push else self.RING, self.no_answer, d, h)
         elif h.script and not self.unplugged(d, h):
             self.later(h, (1.5 + h.number * .7 + random.random()) * self.PACE, self.answered, d, h)
         else:
             self.later(h, 4 * self.PACE, self.no_answer, d, h)
+
+    async def nudge(self, h: Home, title: str, text: str, times: int = 3) -> None:
+        """Rings a phone whose page is closed. It rings again until somebody answers or the call ends."""
+        turn = h.turn
+        for again in range(times):
+            if again:
+                await asyncio.sleep(8)
+            if h.turn != turn or not h.push:
+                return
+            if not await push.send(h.push, title, text, f"/call/{h.token}"):
+                h.push = {}
 
     async def answered(self, d: Drill, h: Home) -> None:
         """The phone was picked up, or home mode picked up by itself."""
@@ -261,6 +279,8 @@ class Engine:
         """They are speaking right now: do not count this as silence."""
         if h.asking and h.status not in (Status.ALARM, Status.MOVING):
             h.turn += 1
+            if h.token in self.half:  # they had said something already. If this was only a noise, answer that
+                return self.later(h, self.BREATH * 4, self.hears, d, h, "", True)
             self.wait_for(d, h, 20)
 
     async def back(self, d: Drill, h: Home) -> None:
@@ -273,7 +293,7 @@ class Engine:
         if h.status is Status.ALARM:
             h.turn += 1
             await self.hub.send(h.token, {"type": "alarm"})
-            self.later(h, self.RING, self.no_answer, d, h)
+            self.later(h, self.RING_CLOSED if h.push else self.RING, self.no_answer, d, h)
         elif h.status is Status.SILENT and not at_door:
             self.note(d, f"The phone of {h.name} has signal again. Calling now.")
             await self.ring_again(d, h)
@@ -287,8 +307,14 @@ class Engine:
             return
         if not d.began:  # a friend tries one call. Only the officer starts a round.
             d.began, d.solo = time.time(), True
+        if h.status is Status.ALARM and time.time() - h.changed < 5:
+            return  # tapped twice: it rings already
         d.ended = 0
         self.release(d, h)
+        self.half.pop(h.token, None)
+        self.about.pop(h.token, None)
+        if h.lines:
+            d.past.append(h.lines)
         h.need, h.reason, h.words, h.final, h.sheltered, h.unclear, h.tries, h.lines, h.asked, h.waited = "", "", "", False, False, 0, 0, [], [], 0
         self.note(d, f"Calling {h.name}.")
         await self.alarm(d, h)
@@ -444,10 +470,28 @@ class Engine:
             return
         await self.hears(d, h, text)
 
-    async def hears(self, d: Drill, h: Home, text: str) -> None:
+    async def hears(self, d: Drill, h: Home, text: str, whole: bool = False) -> None:
         h.turn += 1
-        turn, asking = h.turn, h.asking or "again"
         key = text.strip() if text.strip() in ("1", "2", "3", "4", "5") else ""
+        if h.talk:
+            before, when = self.half.pop(h.token, ("", 0))
+            if key:
+                pass
+            elif before and time.time() - when < 12:  # one sentence, cut in two by a short pause
+                text = f"{before.rstrip(' .,…')} {text}" if before != text else text
+            if not text.strip():
+                return self.wait_for(d, h)
+            if not key:
+                self.half[h.token] = (text, time.time())
+                if not whole and ears.unfinished(text):
+                    log.info("WAITING for the rest of the sentence")
+                    return self.later(h, self.BREATH, self.hears, d, h, "", True)
+            number, when = self.about.get(h.token, (0, 0))
+            if not key and not h.asking and time.time() - when < 25 and re.search(ears.THEY, text, re.I):
+                h.asking = f"neighbour:{number}"  # they add something about the neighbour we just asked about
+                self.about.pop(h.token)
+        text = text.strip()
+        turn, asking = h.turn, h.asking or "again"
         other = d.home(int(asking.split(":")[1])).name if ":" in asking else ""
         moving = asking in ("move", "why", "again_move", "reached")
         if h.status is Status.STAYING and not h.asking and key == "1":
@@ -460,7 +504,8 @@ class Engine:
             heard = await (ears.about_moving(text, asking) if moving else ears.understand(text, asking, other))
             heard.english = heard.english or SCRIPT.get(text, "")
         if h.turn != turn:
-            return  # they spoke again meanwhile
+            return  # they spoke again meanwhile. Their words wait in `half` and are read together with the rest
+        self.half.pop(h.token, None)
         said = Said(who=h.name, text=f"Pressed {key}" if key else text, english="" if key or h.lang == "en" else heard.english)
         said.meant = " ".join(f"{k}={v}" for k in ("status", "need", "near", "move", "reason", "ask") if (v := getattr(heard, k)))
         h.lines.append(said)
@@ -679,8 +724,9 @@ class Engine:
         h = d.home(int(near.asking.split(":")[1]))
         near.asking = ""
         near.turn += 1
+        self.about[near.token] = (h.number, time.time())
         await self.tell(d, near, "neighbour_thanks")
-        if h.status not in (Status.SAFE, Status.HELP):
+        if h.status not in (Status.SAFE, Status.HELP) or h.need == "door" and heard.status in ("safe", "help"):
             if heard.status == "safe" and not heard.doubt:
                 await self.safe(d, h, f"{near.name} next door says {h.name} is safe.", "")
             elif heard.status == "help":

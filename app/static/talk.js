@@ -2,7 +2,7 @@
 import { toSmall, Voice } from "/common.js";
 
 const FRAME = 0.02;        // seconds per decision
-const PAUSE = 0.5;         // this much silence means they have finished
+const PAUSE = 0.8;         // this much silence means they have finished. At half a second, people were cut off in the middle
 const BEFORE = 0.35;       // kept from before the first loud sound, so no word is cut
 
 export class Call {
