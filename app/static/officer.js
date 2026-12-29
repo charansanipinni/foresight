@@ -138,7 +138,7 @@ function drawHome() {
   const line = { home: "Home mode", keypad: "Keypad phone", none: `No phone, asked through ${view.homes[h.neighbour - 1].name}` }[h.line];
   sheet(h.name, [
     el("p", "", `${STATUS[h.status]}${h.what ? `: ${h.what.toLowerCase()}, urgency ${h.urgency} of 100` : ""}. ${h.note}`),
-    el("p", "none", [`Home ${h.number}`, plural(h.people, "person").replace("persons", "people"), h.care, h.low ? "Sea water can reach this house" : "", h.family ? `Family update goes to ${h.family}` : "", line].filter(Boolean).join(". ") + "."),
+    el("p", "none", [`Home ${h.number}`, plural(h.people, "person").replace("persons", "people"), h.care, h.supplies, h.low ? "Sea water can reach this house" : "", h.family ? `Family update goes to ${h.family}` : "", line].filter(Boolean).join(". ") + "."),
     ...(names.length ? [el("h3", "", "Neighbours they named"), trust] : []), ...(h.source ? [el("p", "none", `${h.source}.`)] : []),
     ...(view.began && h.line !== "none" ? [actions(plain(h.armed ? `Call ${h.player || h.name} again` : "Call this home again", "", () => { call(`/call/${h.number}`); card.close(); }))] : []),
     ...(view.began ? [actions(plain("Mark safe", "", () => { call(`/home/${h.number}`, { status: "safe" }); card.close(); }), plain("Mark needs help", "warn", () => { call(`/home/${h.number}`, { status: "help" }); card.close(); }))] : []), talk]);
@@ -158,9 +158,17 @@ function fill(id, items, make, empty) {
   box.replaceChildren(...(items.length ? items.map(make) : [el("p", "none", empty)]));
 }
 
+// Which part of the colony is worst hit. Decided by fixed rules on the server, from the answers so far.
+const RANK = ["red", "orange", "green"], LEVELS = { red: "Red", orange: "Orange", green: "Green" };
+function drawAreas() {
+  const areas = (view.areas ?? []).filter((a) => LEVELS[a.level]).map(({ name, level, why, worst }) => ({ name, level, why, worst })).sort((a, b) => b.worst - a.worst || RANK.indexOf(a.level) - RANK.indexOf(b.level));
+  $("area-box").hidden = !areas.length;
+  fill("areas", areas, (a) => { const li = el("li", a.level); li.append(el("i", "", LEVELS[a.level]), el("b", "", a.name), el("span", "", a.why)); if (a.worst) li.append(el("em", "", "Worst hit")); return li; }, "");
+}
+
 function draw() {
   const { homes, volunteers, began, ended, log, said } = view;
-  scene.show(homes); scene.players(homes); scene.move(volunteers);
+  scene.show(homes); scene.zones(view.areas); drawAreas(); scene.players(homes); scene.move(volunteers);
   const count = (...s) => homes.filter((h) => s.includes(h.status)).length;
   const safe = count("safe"), help = count("help"), moving = count("moving"), stay = count("staying"), rest = homes.length - safe - help - moving - stay;
   scene.gather(homes.filter((h) => h.sheltered && h.status === "safe").reduce((n, h) => n + h.people, 0));

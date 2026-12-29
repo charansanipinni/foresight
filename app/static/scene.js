@@ -9,7 +9,8 @@ const svg = (tag, attrs = {}, ...kids) => {
   return node;
 };
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-export const at = (p) => [p.x * 9.6 + 20, 235 + p.y * 3.95];  // map position to picture position
+const tall = matchMedia("(max-width: 700px)").matches;  // on a phone the same colony is drawn upright, so names stay readable
+export const at = (p) => tall ? [p.x * 6.6 + 10, p.y * 10] : [p.x * 9.6 + 20, 235 + p.y * 3.95];  // map position to picture position
 const MARK = { safe: "✓", help: "!", silent: "?", moving: "»", staying: "–" };
 
 const SKY = `
@@ -19,8 +20,8 @@ const SKY = `
   <radialGradient id="flare"><stop offset="0" stop-color="#ff5a6a" stop-opacity=".9"/><stop offset=".4" stop-color="#ff2f48" stop-opacity=".3"/><stop offset="1" stop-color="#ff2f48" stop-opacity="0"/></radialGradient>
 </defs>
 <rect x="-1000" y="-1500" width="3000" height="3000" fill="#0f1a22"/>
-<image href="/img/aerial.webp" x="-500" y="-355" width="2000" height="1125" preserveAspectRatio="none"/>
-<rect x="-1000" y="-357" width="3000" height="140" fill="url(#top)"/>`;
+<image href="/img/aerial.webp" ${tall ? 'x="-820" y="-330" width="2293" height="1290"' : 'x="-500" y="-355" width="2000" height="1125"'} preserveAspectRatio="none"/>
+<rect x="-1000" y="${tall ? 170 : -357}" width="3000" height="140" fill="url(#top)"/>`;
 
 // Each home is a light on the photograph: dark until somebody answers.
 const HOUSE = `<rect class="edge" x="-10" y="-24" width="20" height="20" rx="10"/><g class="windows"><rect x="-7" y="-21" width="14" height="14" rx="7"/></g>`;
@@ -29,16 +30,27 @@ const VEHICLE = {
   car: `<path d="M-13 0v-7l5-1 4-6H5l6 6 3 2v6z"/>`, auto: `<path d="M-10 0v-15H5l6 8v7z"/>`,
   bike: `<path d="M-10-2l6-7h7l5 7M-2-9l-3-6"/>`, boat: `<path d="M-14-5h28l-6 7H-8zM0-5v-13l9 9z"/>` };
 
+const LEVEL = { red: "Red", orange: "Orange", green: "Green" };
+function hull(points) {  // the outer corners of a group of homes
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const turn = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const half = (list) => { const out = []; for (const q of list) { while (out.length > 1 && turn(out.at(-2), out.at(-1), q) <= 0) out.pop(); out.push(q); } return out.slice(0, -1); };
+  return [...half(p), ...half(p.reverse())];
+}
+
 export class Scene {
   constructor(box, { names = false, onHome, view = "0 0 1000 640", fit = "xMidYMax slice" } = {}) {
-    this.root = svg("svg", { viewBox: view, preserveAspectRatio: fit, class: "scene-svg", role: "img", "aria-label": "Map of the colony. Each lit window is a home that is safe." });
+    this.root = svg("svg", { viewBox: names && tall ? "0 170 640 760" : view, preserveAspectRatio: fit, class: "scene-svg", role: "img", "aria-label": "Map of the colony. Each lit window is a home that is safe." });
+    this.root.classList.toggle("tall", tall);
+    this.areas = svg("g", { class: "areas" });
     this.root.innerHTML = SKY;
     this.trails = svg("g", { class: "trails" });
     this.layer = svg("g");
     this.movers = svg("g");
-    this.shelter = svg("g", { class: "house shelter", transform: "translate(92 412)", "data-status": "waiting" });
+    this.shelter = svg("g", { class: "house shelter", transform: tall ? "translate(80 318)" : "translate(92 412)", "data-status": "waiting" });
     if (names) { this.shelter.innerHTML = SHELTER; this.gather(0); this.layer.append(this.shelter); }
-    this.root.append(this.trails, this.layer, this.movers);
+    this.root.append(this.areas, this.trails, this.layer, this.movers);
     this.rain = el("canvas", "rain");
     this.rain.setAttribute("aria-hidden", "true");
     box.append(this.root, this.rain);
@@ -49,7 +61,7 @@ export class Scene {
   build(homes) {
     const things = homes.filter((h) => !this.homes.has(h.number)).map((h) => { const [x, y] = at(h); return { h, x, y }; }).sort((a, b) => a.y - b.y);
     for (const { h, x, y } of things) {
-      const size = .82 + (y - 330) / 520;
+      const size = tall ? 1.25 : .82 + (y - 330) / 520;
       const node = svg("g", { class: "house", transform: `translate(${x} ${y})`, "data-status": "waiting" });
       node.innerHTML = `<g transform="scale(${size})"><circle class="glow" cy="-14" r="64" fill="url(#lamp)"/><circle class="ring" cy="-14" r="30"/>${HOUSE}</g>
         <g class="mark" transform="translate(0 ${-52 * size})"><circle r="12"/><text y="5"></text></g>${this.names ? `<text class="name" y="19"></text>` : ""}`;
@@ -88,6 +100,25 @@ export class Scene {
       node.querySelector(".mark text").textContent = MARK[h.status] ?? "";
       if (this.onHome) node.setAttribute("aria-label", `${h.name}: ${h.status}`);
     }
+  }
+
+  // Red, orange and green ground under each group of homes. The levels come from the server's rules.
+  zones(areas = []) {
+    const mark = JSON.stringify(areas);
+    if (mark === this.zoned) return;
+    this.zoned = mark;
+    this.areas.replaceChildren(...areas.filter((a) => LEVEL[a.level]).map((a) => {
+      const spots = a.homes.map((n) => this.homes.get(n)).filter(Boolean).map((h) => [h.x, h.y - 10]);
+      const g = svg("g", { class: `area ${a.level}${a.worst ? " worst" : ""}` });
+      if (!spots.length) return g;
+      const d = `M${hull(spots).join("L")}Z`, top = Math.min(...spots.map((s) => s[1])), x = spots.reduce((n, s) => n + s[0], 0) / spots.length - (tall ? 40 : 0);
+      const text = `${a.name}: ${LEVEL[a.level]}${a.worst ? ", worst hit" : ""}`, wide = text.length * (tall ? 10.5 : 7.4) + 22, high = tall ? 30 : 23;
+      const label = svg("g", { class: "area-name", transform: `translate(${Math.max(wide / 2 + 6, Math.min((tall ? 640 : 1000) - wide / 2 - 6, x))} ${Math.max(tall ? 192 : 0, top - (tall ? 78 : 62))})` },
+        svg("rect", { x: -wide / 2, y: -high / 2, width: wide, height: high, rx: 6 }), svg("text", { y: tall ? 7 : 5 }));
+      label.lastChild.textContent = text;
+      g.append(svg("path", { class: "ground", d }), label);
+      return g;
+    }));
   }
 
   // One dot for each call that is ringing or was not answered.

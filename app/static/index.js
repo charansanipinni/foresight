@@ -32,6 +32,7 @@ function hold(t, i, n) {  // 1 while scene i is on, with a short fade at each en
 }
 function frame() {
   document.querySelector(".top").classList.toggle("solid", scrollY > innerHeight * .7);
+  $("dock").classList.toggle("on", scrollY > innerHeight * .7 && !near(document.querySelector(".end")) && !near(document.querySelector(".phone-call")));
   if (near(hero) && !running()) {
     const t = far(hero), tall = innerWidth < innerHeight;
     look(tall ? .22 + .5 * ease(part(t, .1, 1)) : .5, .5 + .3 * t, 1 + (calm ? 0 : .24) * ease(t), .5);
@@ -58,6 +59,8 @@ function frame() {
 let queued = false;
 const queue = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; frame(); }); } };
 addEventListener("scroll", queue, { passive: true });
+
+new IntersectionObserver(([e], me) => { if (e.isIntersecting) { e.target.classList.add("on"); me.disconnect(); } }, { threshold: .35 }).observe($("zone-map"));
 
 // One house from the same picture, seen close.
 function house() {
