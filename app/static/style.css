@@ -311,3 +311,12 @@ dialog h3 { margin: 18px 0 4px; font-size: 1.1rem; } .trust { display: grid; gri
 @media (max-height: 600px) { [data-phase=warned] main { gap: 9px; } [data-phase=warned] h1 { font-size: 2.3rem; } }
 .gap select { min-height: 44px; }
 @media (max-height: 600px) and (max-width: 560px) { .wall { height: 100px; } }
+
+/* ---------- the officer's room over the photograph: storm slate instead of violet */
+.office { --night: #0f1a22; --paper: #0d161c; --card: #1a2932; --soft: #a9bac2; --rule: rgb(238 243 244 / .13); }
+.office .ask-box { background: #1f313b; } .office .stay { background: #22323c; } .office .case.ask i { background: #33485459; }
+.office .promise, .office .own input { box-shadow: inset 0 0 0 1.5px #4b6572; } .office .promise:hover { box-shadow: inset 0 0 0 2px #a8d8ef; } .office .own button { background: #a8d8ef; }
+.office .said-now { background: linear-gradient(transparent, #0b1318e6 55%); } .office .quiet { background: rgb(13 22 28 / .55); }
+.office .lamp { background: #ffc36a; box-shadow: none; border-radius: 10px; } .office .lamp:active { transform: none; background: #ffd590; }
+.edge { fill: rgb(9 16 21 / .72); stroke: #dfeaef; stroke-width: 1.4; } .windows rect, .windows path { fill: #3b4f5a; transition: fill .5s; } .windows path { fill: #8fa6b2; } [data-status=safe] .edge { stroke: #ffd590; } [data-status=safe] .windows path { fill: #ffe7ad; } [data-status=help] .edge { stroke: #ff8b96; }
+.name, .car text { stroke: #0b1318d9; } .car .body { stroke: #0b1318; }

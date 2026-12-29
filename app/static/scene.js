@@ -1,4 +1,4 @@
-// The colony at dusk before a cyclone. Every window is a home: dark until somebody answers.
+// A photograph of a colony before a cyclone (AI-made). Every light is a home: dark until somebody answers.
 import { el } from "/common.js";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -14,34 +14,17 @@ const MARK = { safe: "✓", help: "!", silent: "?", moving: "»", staying: "–"
 
 const SKY = `
 <defs>
-  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#191b3a"/><stop offset=".3" stop-color="#43305f"/><stop offset=".47" stop-color="#a5485a"/><stop offset=".58" stop-color="#ee8b4e"/><stop offset=".64" stop-color="#ffc47c"/></linearGradient>
-  <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e58a55"/><stop offset=".12" stop-color="#79506a"/><stop offset=".5" stop-color="#22335c"/></linearGradient>
-  <linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b3f66"/><stop offset="1" stop-color="#42305c"/></linearGradient>
-  <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34294f"/><stop offset=".45" stop-color="#231f42"/><stop offset="1" stop-color="#141530"/></linearGradient>
+  <linearGradient id="top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f1a22"/><stop offset="1" stop-color="#0f1a22" stop-opacity="0"/></linearGradient>
   <radialGradient id="lamp"><stop offset="0" stop-color="#ffd98f" stop-opacity=".85"/><stop offset=".35" stop-color="#ffb648" stop-opacity=".32"/><stop offset="1" stop-color="#ff9a2e" stop-opacity="0"/></radialGradient>
   <radialGradient id="flare"><stop offset="0" stop-color="#ff5a6a" stop-opacity=".9"/><stop offset=".4" stop-color="#ff2f48" stop-opacity=".3"/><stop offset="1" stop-color="#ff2f48" stop-opacity="0"/></radialGradient>
-  <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a4776"/><stop offset="1" stop-color="#2c2750"/></linearGradient>
-  <filter id="soft"><feGaussianBlur stdDeviation="9"/></filter>
 </defs>
-<rect x="-600" y="-500" width="2200" height="1500" fill="url(#sky)"/>
-<g class="storm"><g fill="none" stroke-linecap="round" filter="url(#soft)">
-  <path d="M735 92c-10-34 48-52 86-26 46 32 20 104-50 108-92 6-142-78-92-138 58-70 190-62 236 14 54 90-20 196-150 194" stroke="#f3a37c" stroke-opacity=".34" stroke-width="20"/>
-  <path d="M842 84c10 34-48 52-86 26-46-32-20-104 50-108 92-6 142 78 92 138-58 70-190 62-236-14" stroke="#1c1c3c" stroke-opacity=".5" stroke-width="26"/></g></g>
-<rect x="-600" y="352" width="2200" height="700" fill="url(#sea)"/>
-<g class="glint" stroke="#ffd29a" stroke-linecap="round" stroke-width="2" opacity=".5"><path d="M700 362h70M810 362h30M640 370h46M860 372h90M730 380h30M930 386h50"/></g>
-<path d="M-600 360c140-40 210-90 330-86 90 4 130-46 230-50 120-6 160 52 260 62 90 8 150 44 260 74z" fill="url(#far)"/>
-<path d="M-600 420C-300 330-120 300 60 302c150 2 190-34 330-22 160 14 230 26 350 30 160 6 330 60 860 90v900H-600z" fill="url(#hill)"/>
-<g class="paths" fill="none" stroke="#54457a" stroke-opacity=".55" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 11"><path d="M40 470c170-60 260 20 400-20s220-60 480-10M180 580c140-70 260-20 370-60 90-34 190-30 330 0M430 380c60 60 40 120 70 230"/></g>`;
+<rect x="-1000" y="-1500" width="3000" height="3000" fill="#0f1a22"/>
+<image href="/img/aerial.webp" x="-500" y="-355" width="2000" height="1125" preserveAspectRatio="none"/>
+<rect x="-1000" y="-357" width="3000" height="140" fill="url(#top)"/>`;
 
-// Four kinds of small houses, so the colony does not look copied.
-const HOUSES = [
-  `<path d="M-22 0v-24h44V0z" fill="url(#wall)"/><path d="M-25-24h50v-5h-50z" fill="#6d568c"/><path d="M6-29h12v-9H6z" fill="#1b1a38"/>`,
-  `<path d="M-23 0v-20h46V0z" fill="url(#wall)"/><path d="M-30-19L0-40l30 21z" fill="#7b4058"/><path d="M-30-19L0-40v21z" fill="#94506a"/>`,
-  `<path d="M-19 0v-37h38V0z" fill="url(#wall)"/><path d="M-22-37h44v-4h-44zM-22-19h44v-2h-44z" fill="#6d568c"/><path d="M-14-41v-8M-4-41v-8M-14-47h10" stroke="#8a72a8" stroke-width="1.6" fill="none"/>`,
-  `<path d="M-21 0v-17h42V0z" fill="url(#wall)"/><path d="M-29-14C-20-34 20-34 29-14z" fill="#80604f"/><path d="M-29-14C-20-34-4-32 0-30v16z" fill="#977458"/>`];
-const WINDOWS = [[[-15, -18], [5, -18]], [[-15, -14], [5, -14]], [[-13, -33], [3, -33], [-13, -14], [3, -14]], [[-14, -12], [4, -12]]];
-const PALM = `<path d="M0 0c3-22 9-38 20-52" fill="none" stroke="#17162f" stroke-width="4" stroke-linecap="round"/><g fill="none" stroke="#1b1b38" stroke-width="4" stroke-linecap="round"><path d="M20-52c12-8 28-4 36 8M20-52c14 0 24 10 26 24M20-52c6-14 22-18 34-12M20-52c-4 12 0 24 8 30M20-52c-8-8-18-8-26 0"/></g>`;
-const SHELTER = `<circle class="glow" cy="-18" r="78" fill="url(#lamp)"/><ellipse class="spill" cy="4" rx="56" ry="8"/><path d="M-46 0v-26h92V0z" fill="url(#wall)"/><path d="M-50-26h100v-5H-50zM-14-31L0-43l14 12z" fill="#7d6799"/><path d="M0-43v-17" stroke="#c9bfe0" stroke-width="2"/><path d="M1-60l15 5-15 5z" fill="#ffd27a"/><g class="windows">${[-39, -25, 15, 29].map((x) => `<rect x="${x}" y="-18" width="10" height="9" rx="1"/>`).join("")}</g><path d="M-6 0v-16H6V0z" fill="#1b1a38"/><text class="name" y="19"></text>`;
+// Each home is a light on the photograph: dark until somebody answers.
+const HOUSE = `<rect class="edge" x="-10" y="-24" width="20" height="20" rx="10"/><g class="windows"><rect x="-7" y="-21" width="14" height="14" rx="7"/></g>`;
+const SHELTER = `<circle class="glow" cy="-18" r="78" fill="url(#lamp)"/><rect class="edge" x="-15" y="-33" width="30" height="30" rx="8"/><g class="windows"><path d="M-9-7v-11L0-26l9 8v11z"/></g><text class="name" y="16"></text>`;
 const VEHICLE = {
   car: `<path d="M-13 0v-7l5-1 4-6H5l6 6 3 2v6z"/>`, auto: `<path d="M-10 0v-15H5l6 8v7z"/>`,
   bike: `<path d="M-10-2l6-7h7l5 7M-2-9l-3-6"/>`, boat: `<path d="M-14-5h28l-6 7H-8zM0-5v-13l9 9z"/>` };
@@ -64,19 +47,11 @@ export class Scene {
   }
 
   build(homes) {
-    const first = !this.homes.size, palms = !first ? [] : [[70, 520], [300, 372], [446, 616], [955, 500], [806, 366], [-60, 590]].map(([x, y], i) => ({ palm: true, x, y, i }));
-    const things = [...homes.filter((h) => !this.homes.has(h.number)).map((h) => { const [x, y] = at(h); return { h, x, y }; }), ...palms].sort((a, b) => a.y - b.y);
-    for (const { h, x, y, palm, i } of things) {
-      if (palm) {
-        const tree = svg("g", { transform: `translate(${x} ${y}) scale(${.75 + y / 1400})` });
-        tree.innerHTML = `<g class="palm" style="--d:${i * -.7}s">${PALM}</g>`;
-        this.layer.append(tree);
-        continue;
-      }
-      const kind = (h.number * 7) % 4, size = .82 + (y - 330) / 520;
+    const things = homes.filter((h) => !this.homes.has(h.number)).map((h) => { const [x, y] = at(h); return { h, x, y }; }).sort((a, b) => a.y - b.y);
+    for (const { h, x, y } of things) {
+      const size = .82 + (y - 330) / 520;
       const node = svg("g", { class: "house", transform: `translate(${x} ${y})`, "data-status": "waiting" });
-      node.innerHTML = `<g transform="scale(${size})"><circle class="glow" cy="-14" r="64" fill="url(#lamp)"/><circle class="ring" cy="-14" r="30"/><ellipse class="spill" cx="0" cy="3" rx="36" ry="7"/>${HOUSES[kind]}
-        <g class="windows">${WINDOWS[kind].map(([a, b]) => `<rect x="${a}" y="${b}" width="10" height="9" rx="1"/>`).join("")}</g></g>
+      node.innerHTML = `<g transform="scale(${size})"><circle class="glow" cy="-14" r="64" fill="url(#lamp)"/><circle class="ring" cy="-14" r="30"/>${HOUSE}</g>
         <g class="mark" transform="translate(0 ${-52 * size})"><circle r="12"/><text y="5"></text></g>${this.names ? `<text class="name" y="19"></text>` : ""}`;
       if (this.names) node.querySelector(".name").textContent = h.name.replace(" family", "");
       if (this.onHome) {
