@@ -128,7 +128,7 @@ def fixed(lang: str) -> list[str]:
     every = {**ASIDES, **LINES, **TALK}
     first = ["safe", "need", "move", "go_now", "why", "unclear", "sure", "stay", "who", "other", "here", "bye", "finding", "wait"]
     keys = [*first, *(k for k in every if k not in first and k not in ("go", "moment"))]
-    help_ = [line("help", lang, True, need=n) for n in ("breathing", "water", "walk", "hurt", "medicine", "other")]
+    help_ = [line("help", lang, True, need=n) for n in ("breathing", "labour", "trapped", "water", "walk", "hurt", "medicine", "other")]
     return [*help_[:1], *(every[k][0 if lang == "te" else 1] for k in keys if "{" not in every[k][1]), *(x[0 if lang == "te" else 1] for x in (*AFTER.values(), *BACK.values())), *help_[1:]]
 
 

@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import difflib
 import io
 import logging
 import re
@@ -25,6 +26,7 @@ from app.world import Drill, Home, Line, Volunteer
 # Times and failures only, never what people said or the key.
 logging.basicConfig(level=logging.INFO, handlers=[
     logging.StreamHandler(), logging.FileHandler("safeah.log", encoding="utf-8")])
+logging.getLogger("httpx").setLevel(logging.WARNING)
 STATIC = Path(__file__).parent / "static"
 MAX_AUDIO = 30 * 16000 * 2 + 44  # 30 seconds of 16 kHz 16-bit mono
 hub = Hub()
@@ -35,8 +37,10 @@ engine: Engine
 async def lifespan(_: FastAPI):
     global engine
     engine = Engine(settings.database, hub)
-    phones = tunnel.start(settings.port) if settings.tunnel and not settings.public_url else None
+    phones = app.state.phones = tunnel.start(settings.port) if settings.tunnel and not settings.public_url else None
+    tunnel.stay_awake()
     yield
+    tunnel.stay_awake(False)
     if phones:
         phones.terminate()
     for task in list(engine.tasks):
@@ -149,7 +153,7 @@ async def enter(code: str):
 @app.get("/api/drills/{key}/invite")
 async def invite(key: str):
     drill(key)
-    return {"room": room(), "link": settings.public_url.rstrip("/")}
+    return {"room": room(), "link": settings.public_url.rstrip("/"), "ready": not (phones := getattr(app.state, "phones", None)) or phones.works}
 
 
 @app.post("/api/drills/{key}/network")
@@ -383,8 +387,10 @@ async def spoke(token: str, wav: bytes) -> dict:
 
 
 def own_voice(text: str, line: str) -> bool:
-    said, own = re.findall(r"\w+", text.lower()), set(re.findall(r"\w+", line.lower()))
-    return len(said) >= 4 and sum(w in own for w in said) >= .75 * len(said)
+    """The agent's own words come back in one piece. A person who repeats a few words of the question is still a person."""
+    said, own = (re.findall(r"[\w\u0c00-\u0c7f]+", t.lower()) for t in (text, line))  # \w alone cuts Telugu words into pieces
+    run = difflib.SequenceMatcher(None, said, own, autojunk=False).find_longest_match().size
+    return run >= 5 and run >= .75 * len(said)
 
 
 async def heard(request: Request, lang: str) -> str:

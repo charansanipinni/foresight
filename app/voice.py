@@ -1,5 +1,6 @@
 """The speaking voice: ElevenLabs when its key is set, Sarvam when it is not or when ElevenLabs fails."""
 
+import asyncio
 import hashlib
 import logging
 import time
@@ -14,6 +15,7 @@ URL = "https://api.elevenlabs.io/v1/text-to-speech/"
 REST = 60  # after a failure, seconds before ElevenLabs is tried again
 _client = httpx.AsyncClient(timeout=12, limits=httpx.Limits(keepalive_expiry=120))
 _rest_until = 0.0
+_gate = asyncio.Semaphore(2)  # the plan refuses more at the same time
 
 
 def enabled() -> bool:
@@ -55,9 +57,14 @@ def kept_at(voice: str, lang: str, text: str):
 
 async def eleven(text: str, lang: str, voice: str, count: bool = True) -> bytes:
     began = time.monotonic()
-    response = await _client.post(URL + voice, params={"output_format": "mp3_44100_64"},
-                                  headers={"xi-api-key": settings.elevenlabs_api_key},
-                                  json={"text": text[:2500], "model_id": settings.elevenlabs_model, "language_code": lang})
+    for again in (True, True, False):
+        async with _gate:
+            response = await _client.post(URL + voice, params={"output_format": "mp3_44100_64"},
+                                          headers={"xi-api-key": settings.elevenlabs_api_key},
+                                          json={"text": text[:2500], "model_id": settings.elevenlabs_model, "language_code": lang})
+        if response.status_code != 429 or not again:
+            break
+        await asyncio.sleep(.4)  # busy for a moment: better a short wait than another voice in the middle of a call
     response.raise_for_status()
     if count:
         limits.use("voice", len(text))

@@ -110,11 +110,16 @@ $("join").onclick = () => {
   qr.src = `/api/join/${view.join}/qr.svg`; qr.alt = "QR code for friends to join";
   link.href = `/join/${view.join}`; link.target = "_blank"; link.rel = "noopener";
   words.append(el("b", "", "Friends scan this, pick a home, and Foresight calls them"), code, where, link);
-  fetch(`/api/drills/${key}/invite`).then((r) => r.json()).then(({ room, link: open }) => {
-    code.append("Code ", el("strong", "", room));
+  const ask = () => fetch(`/api/drills/${key}/invite`).then((r) => r.json()).then(({ room, link: open, ready }) => {
+    code.replaceChildren("Code ", el("strong", "", room)); where.replaceChildren();
+    if (!ready) {  // a new address takes a minute or two before phones can open it
+      where.textContent = "The friends' link is still opening. Scan when this line changes.";
+      return setTimeout(() => qr.isConnected && ask(), 4000);
+    }
     if (open) { where.append("Or open ", el("strong", "", `${open.replace("https://", "")}/play`), " and type the code."); qr.src += "?again"; }
     else where.textContent = local ? "The friends' link is off, so phones can't scan this yet. Close Foresight and open start-phones.bat." : "One code for everybody. Each friend gets their own call.";
   }).catch(() => {});
+  ask();
   invite.append(qr, words);
   sheet("Talk to Foresight", [invite, el("p", "none", "Other screens. Everyone you don't play answers from a script."), box]);
 };

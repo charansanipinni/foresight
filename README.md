@@ -20,7 +20,6 @@ Department: Real Time Governance, Andhra Pradesh. Built for AGENTRON 2026.
 10. The officer can ask by voice or typing, "Who is still stuck?", and hears an answer built from the live list.
 11. The officer sees every home live as safe, needs help, on the way, staying or not reached, can change any of them, and can print the list.
 12. Friends can join a drill as a home: they scan one code, their phone page rings, and they talk to Foresight hands-free. They can interrupt, ask who it is, or change their mind. This is a web call, not a phone call.
-
 13. A home registers with its language, health needs, two trusted neighbours and consent. In the drill, friends can add their own home, which is deleted with the drill.
 14. Four or more homes silent at once: it says the network may be down and sends volunteers to the homes at most risk first. When the network returns it calls the silent homes again.
 15. A volunteer can report somebody in trouble, even a home that is not on the list.
@@ -28,7 +27,7 @@ Department: Real Time Governance, Andhra Pradesh. Built for AGENTRON 2026.
 ## Rules it never breaks
 
 - Silence is never counted as safe. Only a person can mark a home safe.
-- AI only listens and understands. Urgency and matching are plain rules in `app/world.py` and `app/engine.py`.
+- AI understands what people say and words short replies. It never decides. Its replies are checked first, and promises are removed. Urgency and matching are plain rules in `app/world.py` and `app/engine.py`.
 - Every call says it is a drill and an AI assistant. The alarm is our own sound, not the official alert.
 - It never promises anything by itself. Only the officer can say a shed or a patrol exists.
 - Neighbours, volunteers and family never see health notes.
@@ -43,7 +42,7 @@ cp .env.example .env        # put your Sarvam key in .env, never in the code
 uvicorn app.main:app
 ```
 
-Open the address it shows (`start.bat` opens http://127.0.0.1:8010, plain uvicorn uses port 8000) and press **Start a practice drill**. **Connect phones** opens home mode, the keypad phone and the volunteer page. Everyone you do not play answers from a script. `start-phones.bat` adds a public link so real phones can join. Friends open the link and type the 4-digit code, or scan it. The link works only while the laptop is on, and its address changes at each start. Only the laptop can start a drill, wrong codes are limited, and speaking and listening have a daily allowance (see `app/config.py`).
+Open the address it shows (`start.bat` opens http://127.0.0.1:8010, plain uvicorn uses port 8000) and press **Start a practice drill**. **Connect phones** opens home mode, the keypad phone and the volunteer page. Everyone you do not play answers from a script. `start-phones.bat` adds a public link so real phones can join. Friends open the link and type the 4-digit code, or scan it. The link works only while the laptop is awake, so the app stops Windows from falling asleep by itself. Closing the lid still stops it. The address changes at each start and can need up to 15 minutes before it opens, so start early; **Connect phones** says when it is ready. Only the laptop can start a drill, wrong codes are limited, and speaking and listening have a daily allowance (see `app/config.py`).
 
 Speaking: add `ELEVENLABS_API_KEY` to `.env` for the ElevenLabs voice. If it is missing or fails, the Sarvam voice speaks. `python voice_check.py` tests it with one short line.
 
@@ -91,4 +90,11 @@ Drills are kept in a local file, `safeah.db`, until the officer deletes them. So
 - If speech still cannot get through, the keys open. One key press is a few bytes and is sent again until it arrives.
 - With no signal at all nothing can arrive. The phone keeps trying, Foresight counts the home as silent, and a person goes to the door.
 
-`python make_voices.py` makes all fixed lines in advance, so replies do not wait for the voice service.
+## Checks
+
+| Command | What it checks |
+|---|---|
+| `pytest` | The rules, without internet |
+| `python check_replies.py --all` | 41 real sentences through the live AI |
+| `python make_voices.py` | Makes all fixed lines in advance, so replies do not wait for the voice service |
+| `python check_call.py` | A whole call with recorded speech: what was heard, what was answered, how long it took |

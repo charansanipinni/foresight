@@ -483,10 +483,16 @@ class Engine:
 
     async def next_home(self, d: Drill, h: Home, heard: ears.Heard) -> None:
         """This caller says a neighbour is in trouble. Help goes to that home, and the caller's own answer still counts."""
-        if heard.near not in ("first", "second") and h.lines:
-            for near, number in (("first", h.neighbour), ("second", h.second)):
-                if number and any(n.lower() in h.lines[-1].text.lower() for n in (d.home(number).name, lines.name(d.home(number).name, "te"))):
-                    heard.near = near
+        words = h.lines[-1].text.lower() if h.lines and h.lines[-1].who == h.name else ""
+        named = next((x for x in sorted(d.homes, key=lambda x: x.number not in (h.neighbour, h.second)) if x is not h
+                      and any(n.lower() in words for n in (x.name, lines.name(x.name, "te")))), None)
+        guess = heard.near  # a house counts only if they named it. The AI likes to pick one.
+        if named:
+            heard.near = {h.neighbour: "first", h.second: "second"}.get(named.number, "other")
+        elif not re.search(r"\bfirst\b(?! aid)|\bsecond\b(?!s)|మొదటి|రెండో|రెండవ", words):
+            heard.near = "unsure"
+        if heard.near != guess:
+            self.reply.pop(h.token, None)  # its words may name the wrong house
         heard.near_need = heard.near_need or heard.need or ears.danger(h.lines[-1].text if h.lines and h.lines[-1].who == h.name else "")
         if h.asking != "which":
             self.waiting[h.token] = heard
@@ -494,11 +500,11 @@ class Engine:
                 h.asking = "which"
                 return await self.ask(d, h, "which", a=d.home(h.neighbour).name, b=d.home(h.second).name)
         mine = self.waiting.pop(h.token, heard)
-        x = d.home(h.second if heard.near == "second" else h.neighbour) if h.neighbour else None
+        x = named or (d.home(h.second if heard.near == "second" else h.neighbour) if h.neighbour else None)
         h.asking = "self"
         if x:
-            sure = "" if heard.near in ("first", "second") else " They were not sure which neighbour, so we check here first."
-            self.note(d, f"{h.name} says {x.name} next door needs help.{sure}", "help")
+            sure = "" if heard.near != "unsure" else " They were not sure which neighbour, so we check here first."
+            self.note(d, f"{h.name} says {x.name}{' next door' if x.number in (h.neighbour, h.second) else ''} needs help.{sure}", "help")
             d.ended = 0
             await self.tell(d, h, "near", other=x.name)
             if x.status is not Status.HELP:

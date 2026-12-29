@@ -316,6 +316,10 @@ def test_the_agents_own_voice_is_not_an_answer():
     line = "Good. But sea water may reach your house tonight. Will you come to the school shelter?"
     assert own_voice("water may reach your house tonight", line)
     assert not own_voice("yes we will come", line) and not own_voice("safe", line)
+    ask = "మీరు, ఇంట్లో వాళ్ళు అందరూ సేఫ్ ఆ?"
+    assert own_voice("మీరు ఇంట్లో వాళ్ళు అందరూ సేఫ్ ఆ", ask)
+    for answer in ("నేను సేఫ్ కానీ పక్కింటి వాళ్ళు సేఫ్ కాదు", "మా ఇంట్లో వాళ్ళు అందరూ సేఫ్", "ఇంట్లో వాళ్ళు అందరూ సేఫ్", "ప్రసాద్ వాళ్ళింట్లో గోడ కూలింది"):
+        assert not own_voice(answer, ask)
 
 
 async def test_three_calls_then_both_named_neighbours_then_the_door(engine):
@@ -547,3 +551,21 @@ async def test_words_the_ai_may_never_say(tmp_path, monkeypatch):
     assert shop.move == "no" and shop.reply == "I understand."
     wife = await ears.talk("my wife is pregnant and pains have started", "self", "en")
     assert wife.need == "labour" and not wife.reply
+
+
+async def test_help_goes_to_the_house_that_was_named(tmp_path, monkeypatch):
+    e, d = talk_engine(tmp_path, monkeypatch, [{"status": "safe", "near": "first", "reply": "అర్థమైందండి."}, {"near": "first", "near_need": "trapped", "reply": "మేరీ గారి ఇంట్లో గోడ కూలిందా."}])
+    h = next(h for h in d.homes if h.lang == "te" and not h.low and h.second and h.line != "none")
+    x = next(x for x in d.homes if x.name == "Prasad")
+    assert x.number not in (h.neighbour, h.second)
+    h.talk, h.status, h.asking = True, "asking", "self"
+    await e.says(d, h, "నేను సేఫ్ కానీ పక్కింటి వాళ్ళు సేఫ్ కాదు")
+    assert h.asking == "which" and not d.home(h.neighbour).need
+    await e.says(d, h, "ప్రసాద్ వాళ్ళింట్లో గోడ కూలింది")
+    assert x.need == "trapped" and not d.home(h.neighbour).need and "మేరీ" not in h.lines[-1].text
+
+
+async def test_when_will_they_come_is_a_question(tmp_path, monkeypatch):
+    talk_engine(tmp_path, monkeypatch, [{"status": "help", "ask": "eta"}])
+    heard = await ears.talk("When will they come?", "", "en")
+    assert (heard.status, heard.ask) == ("unclear", "eta")

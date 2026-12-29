@@ -334,6 +334,8 @@ async def talk(text: str, asking: str, lang: str, call: str = "", other: str = "
         heard.move = ""
     if heard.status == "help" and not heard.need and not rules.need and re.search(LATER, text, re.I):
         heard.status, heard.ask = "unclear", "other"  # a question about animals or power is not an emergency
+    if heard.status == "help" and not heard.need and rules.status != "help" and aside(text) in ("eta", "who", "real", "where", "pack", "repeat"):
+        heard.status, heard.ask = "unclear", aside(text)  # "when will they come" is a question, not a new emergency
     if heard.status == "unclear" and aside(text) == "who":
         heard.ask = "who"
     if heard.ask == "eta" and re.search(LATER, text, re.I):
