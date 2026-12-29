@@ -521,7 +521,8 @@ class Engine:
         h.lines.append(said)
         d.said = said
         log.info("UNDERSTOOD %s", said.meant or "nothing")
-        self.reply[h.token] = ears.vet(heard.reply, h.lang) if h.talk else []
+        self.reply[h.token] = [s for s in ears.vet(heard.reply, h.lang) if other or not any(  # it never names a neighbour the caller did not name
+            n in s and n.lower() not in text.lower() for x in d.homes if x is not h for n in (x.name, lines.name(x.name, "te")))] if h.talk else []
         try:
             await self.act(d, h, text, key, heard, asking, other, moving)
         finally:

@@ -85,7 +85,7 @@ FOOD = [("food", r"\brice|ration|\bfood|groceri|\beat|బియ్యం|రై�
         ("medicine", r"medicine|tablet|insulin|inhaler|మందు|మెడిసిన్|టాబ్లెట్|ట్యాబ్లెట్|మాత్రలు|ఇన్సులిన్|mandulu")]
 FLOODED = r"(water|నీళ్ళు|నీళ్లు|నీరు).*(insid|enter|com(e|ing)|came|into|rising|house|kitchen|వచ్చ|వస్తు|చేర|లోప|ఇంట్లోకి|నిండ)|flood|వరద"
 LACK = r"\b(no|not|none|nothing|without|need|want|short|less|low|over|finished|only|little)\b|n't\b|run(ning)? out|లేవు|లేదు|లేవండి|అయిపో|తక్కువ|కావాలి|చాలవు|చాలదు|సరిపోవు|సరిపోదు|కొంచెమే|\ble(vu|du)\b|ayipo|takkuva|kavali"
-HAVE = r"\b(yes|yeah|have|got|enough|there|full|plenty|fine|ok(ay)?|sure|all|everything|stock)\b|ఉన్నాయ|ఉంది|ఉన్నయ్|అవును|సరిపడా|సరిపోతా|బాగానే|పర్వాలేదు|\b(unnayi|undi|avunu)\b"
+HAVE = r"తెచ్చుకున్నా|తెచ్చాం|కొన్నాం|\b(yes|yeah|have|got|enough|there|full|plenty|bought|fine|ok(ay)?|sure|all|everything|stock)\b|ఉన్నాయ|ఉంది|ఉన్నయ్|అవును|సరిపడా|సరిపోతా|బాగానే|పర్వాలేదు|\b(unnayi|undi|avunu)\b"
 FINE = r"(no|not a) (problem|issue|shortage)|don'?t (need|want)|(ఇబ్బంది|సమస్య|కొరత|లోటు|ఏం|ఏమీ|ఏమి) (ఏం |ఏమీ )?(లే|కావాలి లే|అక్కర్లే)|అక్కర్లే|పర్వాలేదు"
 
 
@@ -298,7 +298,7 @@ move: yes if they agree to go to the shelter or have reached it, no if they refu
 ask: a question or remark that is not an answer. who = who or what are you, real = is this real, pack = what to take, where = where is the shelter, eta = when does help come, repeat = say it again, wait = they need a moment, scared = they are afraid, bye = ending the call, other = any other question or off-topic remark. Else empty.
 
 Then write reply, the words you say back.
-- Speak only {language}. They chose it for this call. If they use or ask for another language, understand it but still answer in {language}. {style}
+- Speak only {language}. They chose it for this call. If they use or ask for another language, understand it, and say kindly that this call goes on in {language}. {style}
 - Answer what this person actually said. If they asked something, answer it first. If they told you a worry, name that worry back in your own words.
 - 1 or 2 short sentences, at most 25 words together. The first sentence is very short, 2 to 5 words. Sound like a kind person on the phone. No lists, no emoji, no "press 1".
 - Do not repeat a sentence you already said in this call.
@@ -377,7 +377,7 @@ def unfinished(text: str) -> bool:
 
 
 def next_door(text: str) -> str:
-    bad = r"not safe|unsafe|(సేఫ్|safe) కాదు|not (answer|open)|" + HELP
+    bad = r"తలుపు తీ|ఫోన్ ఎత్త|not safe|unsafe|(సేఫ్|safe) కాదు|not (answer|open)|" + HELP
     return "unsure" if re.search(NEXT_DOOR, text, re.I) and (re.search(bad, text, re.I) or danger(text)) else ""
 
 
@@ -408,11 +408,13 @@ async def talk(text: str, asking: str, lang: str, call: str = "", other: str = "
     except (sarvam.ProviderError, ValueError):
         return rules
     heard.near = "" if other else heard.near
+    if rules.near and rules.status == "safe" and heard.status == "help" and not heard.need:
+        heard.status, heard.near = "safe", rules.near  # "we are fine, but next door...": the trouble is not theirs
     if food:
         named = [k for k, _ in FOOD if k in heard.lacks]
         heard.lacks = " ".join(named) or (heard.lacks if heard.lacks in ("none", "some") else "")
-        if rules.lacks not in ("", "none") and heard.lacks in ("", "none", "some"):
-            heard.lacks = rules.lacks  # one of the two heard that something is short: that counts
+        if rules.lacks not in ("", "none") and heard.lacks != rules.lacks:
+            heard.lacks = rules.lacks  # the parts of the sentence, read one by one, are more exact than the AI
         if heard.need in ("water", "medicine", "other", "") and not rules.need:
             heard.need, heard.status = "", "unclear"
         if heard.lacks and not heard.need:

@@ -754,3 +754,12 @@ async def test_area_colours_follow_fixed_rules(engine):
     assert found["east"]["level"] == "red" and found["east"]["worst"] and found["east"]["why"] == "1 of 4 homes in danger"
     assert found["market"]["level"] == "orange" and found["west"]["level"] == "green" and sum(a["worst"] for a in found.values()) == 1
     assert "East lane is worst hit" in (await desk.answer(d, "Which area is worst?"))[0]
+
+
+async def test_the_neighbours_closed_door_is_not_the_callers_emergency(tmp_path, monkeypatch):
+    e, d = talk_engine(tmp_path, monkeypatch, [{"status": "help", "reply": "అయ్యో, అప్పారావు గారు తలుపు తీయట్లేదా."}])
+    h = d.home(1)
+    h.talk, h.status, h.asking = True, Status.ASKING, "self"
+    await e.says(d, h, "పక్కింటి ముసలాయన తలుపు తీయట్లేదు, మేము బాగానే ఉన్నాం")
+    assert h.asking == "which" and not h.need and "అయ్యో" not in h.lines[-1].text
+    assert ears.food_by_rules("I bought groceries yesterday but my father's sugar tablets are over").lacks == "medicine"
