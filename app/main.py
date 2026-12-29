@@ -128,7 +128,7 @@ async def health():
 
 def public(request: Request) -> bool:
     """The request came through the friends' link, not from this laptop."""
-    return "cf-connecting-ip" in request.headers
+    return "cf-connecting-ip" in request.headers or "x-forwarded-for" in request.headers
 
 
 @app.post("/api/drills")
