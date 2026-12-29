@@ -383,7 +383,9 @@ def test_the_friends_link_is_guarded(tmp_path, monkeypatch):
     main.wrong.clear()
     outside = {"cf-connecting-ip": "1.2.3.4"}
     with TestClient(main.app) as web:
-        assert web.post("/api/drills", headers=outside).status_code == 403
+        assert web.post("/api/drills", headers=outside).status_code == 200
+        monkeypatch.setattr(settings, "drills_a_day", 1)
+        assert web.post("/api/drills", headers={"x-forwarded-for": "1.2.3.4"}).status_code == 429  # one a day here, and it is used
         key = web.post("/api/drills").json()["key"]
         code = web.get(f"/api/drills/{key}/invite").json()["room"]
         join = web.get(f"/api/room/{code}", headers=outside).json()["join"]

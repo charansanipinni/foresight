@@ -106,10 +106,10 @@ $("join").onclick = () => {
     a.append(img, p.name, el("small", "", p.kin ? `${p.kin}'s daughter, watches only` : p.vehicle ? `Volunteer, ${p.vehicle}` : p.line === "keypad" ? "Keypad phone, on screen" : "Home mode"));
     box.append(a);
   }
-  const invite = el("div", "invite"), qr = el("img"), words = el("div"), link = el("a", "", "Open it here instead"), code = el("p", "room"), where = el("p");
+  const invite = el("div", "invite"), qr = el("img"), words = el("div"), link = el("a", "lamp", "Talk on this computer"), code = el("p", "room"), where = el("p");
   qr.src = `/api/join/${view.join}/qr.svg`; qr.alt = "QR code for friends to join";
   link.href = `/join/${view.join}`; link.target = "_blank"; link.rel = "noopener";
-  words.append(el("b", "", "Friends scan this, pick a home, and Foresight calls them"), code, where, link);
+  words.append(el("b", "", "Answer the call yourself"), link, el("p", "", "Or scan the picture with a phone."), code, where);
   const ask = () => fetch(`/api/drills/${key}/invite`).then((r) => r.json()).then(({ room, link: open, ready }) => {
     code.replaceChildren("Code ", el("strong", "", room)); where.replaceChildren();
     if (!ready) {  // a new address takes a minute or two before phones can open it
@@ -121,7 +121,7 @@ $("join").onclick = () => {
   }).catch(() => {});
   ask();
   invite.append(qr, words);
-  sheet("Talk to Foresight", [invite, el("p", "none", "Other screens. Everyone you don't play answers from a script."), box]);
+  sheet("Talk to Foresight", [el("p", "none", "1. Open the call page and pick a home. 2. Come back to this tab and press Start the check. 3. Answer in the call tab and speak."), invite, el("p", "none", "Other screens. Everyone you don't play answers from a script."), box]);
 };
 
 function drawHome() {

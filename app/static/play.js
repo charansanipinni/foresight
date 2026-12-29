@@ -1,5 +1,5 @@
 // A friend types the four digits. They stay the same, whichever drill is open.
-import { $, el } from "/common.js";
+import { $, el, post } from "/common.js";
 
 const main = $("main"), foot = $("foot"), form = el("form", "code-form"), input = el("input"), note = el("p", "notice"), go = el("button", "lamp", "Join");
 note.setAttribute("role", "status");
@@ -17,5 +17,14 @@ form.onsubmit = async (e) => {
 };
 input.oninput = () => { input.value = input.value.replace(/\D/g, ""); if (input.value.length === 4) form.requestSubmit(); };
 addEventListener("pageshow", () => { go.disabled = false; });
-main.replaceChildren(el("h1", "", "Safe ah?"), el("p", "sub", "Type the code your friend gave you. Foresight, an AI assistant, will call this phone in a practice drill."), form);
+const start = el("button", "lamp", "Start a live drill"), said = el("p", "notice");
+said.setAttribute("role", "status"); start.type = "button";
+start.onclick = async () => {
+  start.disabled = true; said.textContent = "";
+  try { location.href = `/officer/${(await post("/api/drills")).key}#phones`; }
+  catch (error) { said.textContent = error.message; start.disabled = false; }
+};
+addEventListener("pageshow", () => { start.disabled = false; });
+main.replaceChildren(el("h1", "", "Safe ah?"), el("p", "sub", "Talk to Foresight, an AI assistant, in a practice drill. Open the officer's map on this computer, then answer the call yourself."), start, said,
+  el("p", "sub", "Joining a friend's drill? Type their four-digit code."), form);
 foot.replaceChildren(el("p", "sub", "This is not a real warning. In a real emergency call 112."));

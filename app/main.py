@@ -133,8 +133,10 @@ def public(request: Request) -> bool:
 
 @app.post("/api/drills")
 async def new_drill(request: Request):
-    if public(request):
-        raise HTTPException(403, "Only the laptop can start a drill. Join with the code instead.")
+    if public(request):  # anybody may start one, up to a daily number, so a stranger cannot use up the voice credit
+        if limits.left("drills", settings.drills_a_day) <= 0:
+            raise HTTPException(429, "Today's live drills are used up. The sample drill still works.")
+        limits.use("drills", 1)
     return {"key": engine.create().key}
 
 

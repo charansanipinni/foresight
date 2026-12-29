@@ -103,3 +103,6 @@ function tick(now) {
 if (calm) { $("rain").remove(); $("voice").remove(); } else requestAnimationFrame(tick);
 frame();
 addEventListener("load", frame);
+
+// The free server sleeps when nobody visits. Wake it now, so it is ready when they want to talk.
+if (location.hostname.endsWith("vercel.app")) import("/live.js").then(({ LIVE }) => { for (const u of [LIVE].flat()) new Image().src = `${u}/icon.png?${Date.now()}`; }).catch(() => {});

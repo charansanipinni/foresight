@@ -347,3 +347,4 @@ dialog h3 { margin: 18px 0 4px; font-size: 1.1rem; } .trust { display: grid; gri
   .side { padding: 22px 16px 40px; } .ask-foot button { min-height: 44px; } .crew { grid-template-columns: 1fr; } .crew li { padding-block: 10px 7px; } .own button, .own input { min-height: 48px; } .ask-row input { font-size: 1rem; }
 }
 .phone .pulse { animation: none; box-shadow: none; position: relative; } .pulse::before, .pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid #ffc36a; animation: ring-out 2s ease-out infinite; } .pulse::after { animation-delay: 1s; } @keyframes ring-out { from { opacity: .8; } to { transform: scale(1.75); opacity: 0; } }
+.invite a.lamp { color: #241603; margin-block: 6px; }
